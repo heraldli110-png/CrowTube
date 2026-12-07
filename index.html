@@ -192,7 +192,37 @@
 </head>
 
 <body class="bg-gemini-lightBg dark:bg-gemini-darkBg text-slate-900 dark:text-[#e3e3e3] h-screen w-screen flex overflow-hidden">
+    <!-- 2. Configure the Login Button -->
+  <div id="g_id_onload"
+       data-client_id="308439619427-et6afq35ca85oss8s6oig7fmb022bvgo.apps.googleusercontent.com"
+       data-callback="handleCredentialResponse">
+  </div>
+
+  <!-- 3. Render the Button -->
+  <div class="g_id_signin" data-type="standard"></div>
+
+  <!-- 4. Handle the Login Response -->
+  <script>
+    function handleCredentialResponse(response) {
+      // Google sends back an encoded token (JWT) containing user info
+      const token = response.credential;
+      
+      // Decode the token payload to read the user's name, email, and picture
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const userData = JSON.parse(window.atob(base64));
+
+      console.log("Logged in user:", userData);
+      alert("Hello, " + userData.name + "! Your email is " + userData.email);
+    }
+  </script>
+  
+  
+  
   <!-- Hidden File Inputs -->
+
+
+  
   <input type="file" id="crowAvatarUploadInput" accept="image/*" class="hidden" />
   <input type="file" id="promptAttachmentInput" accept="image/*,.txt,.md,.json,.js,.py,.html,.css,.csv" class="hidden" />
 
