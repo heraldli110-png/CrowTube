@@ -1,0 +1,2640 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrowTube — AI Assistant</title>
+  <!-- Works standalone in browser Preview or when opened directly as crowtube.html -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Identity Services (Real Google OAuth 2.0) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            gemini: {
+              darkBg: '#131314',
+              darkSidebar: '#1e1f20',
+              darkCard: '#1e1f20',
+              darkHover: '#282a2c',
+              darkBorder: '#333537',
+              lightBg: '#ffffff',
+              lightSidebar: '#f0f4f9',
+              lightCard: '#f0f4f9',
+              lightHover: '#e3e8ef',
+              lightBorder: '#dde3ea',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    /* Gemini-inspired gradient text */
+    .crow-gradient-text {
+      background: linear-gradient(90deg, #4285f4 0%, #9b72cb 50%, #d96570 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.48);
+    }
+
+    /* Live Voice Mode Pulsing Orb */
+    @keyframes voiceOrbPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 28px rgba(66, 133, 244, 0.45), 0 0 60px rgba(155, 114, 203, 0.28);
+      }
+      50% {
+        transform: scale(1.06);
+        box-shadow: 0 0 46px rgba(66, 133, 244, 0.78), 0 0 88px rgba(217, 101, 112, 0.45);
+      }
+    }
+
+    .voice-orb-pulsing {
+      animation: voiceOrbPulse 0.9s ease-in-out infinite;
+    }
+
+    /* Live Waveform Bars */
+    @keyframes waveAnim {
+      0%, 100% { height: 8px; }
+      50% { height: 42px; }
+    }
+
+    .wave-bar {
+      width: 5px;
+      height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, #4285f4 0%, #9b72cb 50%, #d96570 100%);
+      transition: height 0.14s ease;
+    }
+
+    .wave-active .wave-bar {
+      animation: waveAnim 0.65s ease-in-out infinite;
+    }
+    .wave-active .wave-bar:nth-child(2) { animation-delay: 0.08s; }
+    .wave-active .wave-bar:nth-child(3) { animation-delay: 0.16s; }
+    .wave-active .wave-bar:nth-child(4) { animation-delay: 0.24s; }
+    .wave-active .wave-bar:nth-child(5) { animation-delay: 0.12s; }
+    .wave-active .wave-bar:nth-child(6) { animation-delay: 0.28s; }
+    .wave-active .wave-bar:nth-child(7) { animation-delay: 0.05s; }
+    .wave-active .wave-bar:nth-child(8) { animation-delay: 0.2s; }
+    .wave-active .wave-bar:nth-child(9) { animation-delay: 0.14s; }
+    .wave-active .wave-bar:nth-child(10) { animation-delay: 0.26s; }
+    .wave-active .wave-bar:nth-child(11) { animation-delay: 0.1s; }
+    .wave-active .wave-bar:nth-child(12) { animation-delay: 0.18s; }
+
+    /* Message Markdown Formatting */
+    .prose-msg p {
+      margin-bottom: 0.75rem;
+      line-height: 1.65;
+    }
+    .prose-msg p:last-child {
+      margin-bottom: 0;
+    }
+    .prose-msg ul, .prose-msg ol {
+      margin: 0.5rem 0 0.85rem 1.35rem;
+    }
+    .prose-msg ul { list-style-type: disc; }
+    .prose-msg ol { list-style-type: decimal; }
+    .prose-msg li { margin-bottom: 0.3rem; line-height: 1.6; }
+    .prose-msg code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.84em;
+      padding: 0.15rem 0.4rem;
+      border-radius: 0.375rem;
+      background: rgba(148, 163, 184, 0.16);
+    }
+    .prose-msg pre {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      line-height: 1.55;
+      overflow-x: auto;
+      margin: 0;
+      padding: 0.9rem 1rem;
+    }
+
+    /* Typing Indicator */
+    @keyframes dotBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+      40% { transform: translateY(-5px); opacity: 1; }
+    }
+    .typing-dot {
+      animation: dotBounce 1.15s infinite ease-in-out;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.32s; }
+
+    /* Thinking Process Accordion */
+    details.thought-box > summary {
+      list-style: none;
+    }
+    details.thought-box > summary::-webkit-details-marker {
+      display: none;
+    }
+    details.thought-box[open] .thought-chevron {
+      transform: rotate(180deg);
+    }
+
+    /* Desktop Collapsible Sidebar */
+    @media (min-width: 768px) {
+      #leftSidebar.sidebar-collapsed {
+        width: 0 !important;
+        min-width: 0 !important;
+        border-right-width: 0 !important;
+        overflow: hidden !important;
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-gemini-lightBg dark:bg-gemini-darkBg text-slate-900 dark:text-[#e3e3e3] h-screen w-screen flex overflow-hidden">
+  <!-- Hidden File Inputs -->
+  <input type="file" id="crowAvatarUploadInput" accept="image/*" class="hidden" />
+  <input type="file" id="promptAttachmentInput" accept="image/*,.txt,.md,.json,.js,.py,.html,.css,.csv" class="hidden" />
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden"></div>
+
+  <!-- =========================================================================
+       1. LEFT COLLAPSIBLE SIDEBAR (GEMINI HOMESCREEN ARCHITECTURE)
+  ========================================================================== -->
+  <aside id="leftSidebar" class="fixed md:static inset-y-0 left-0 z-40 w-[272px] bg-gemini-lightSidebar dark:bg-gemini-darkSidebar border-r border-gemini-lightBorder dark:border-gemini-darkBorder/60 flex flex-col transition-all duration-300 -translate-x-full md:translate-x-0 shrink-0">
+    <!-- Top Sidebar Section: + New Chat & Core Tools -->
+    <div class="p-3.5 space-y-3">
+      <button id="newChatBtn" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-full bg-gemini-lightHover dark:bg-gemini-darkHover hover:brightness-95 dark:hover:brightness-110 text-sm font-medium transition-all shadow-sm">
+        <i data-lucide="plus" class="w-4 h-4 text-blue-500"></i>
+        <span>New chat</span>
+      </button>
+
+      <!-- Core Tools Navigation -->
+      <nav class="space-y-1">
+        <button onclick="openSidebarSection('chats')" id="navBtnChats" class="w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium bg-blue-500/15 text-blue-600 dark:text-blue-400 transition-colors">
+          <i data-lucide="message-square" class="w-4 h-4"></i>
+          <span>Chats</span>
+        </button>
+        <button onclick="openSidebarSection('crows')" id="navBtnCrows" class="w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+          <i data-lucide="sparkles" class="w-4 h-4 text-purple-500"></i>
+          <span>Crows</span>
+        </button>
+        <button onclick="openSidebarSection('images')" id="navBtnImages" class="w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+          <i data-lucide="image" class="w-4 h-4 text-emerald-500"></i>
+          <span>Images</span>
+        </button>
+        <button onclick="openSidebarSection('library')" id="navBtnLibrary" class="w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+          <i data-lucide="folder-open" class="w-4 h-4 text-amber-500"></i>
+          <span>Library</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="mx-4 border-t border-gemini-lightBorder dark:border-gemini-darkBorder"></div>
+
+    <!-- Scrollable Middle Area: Pinned & Recent Chats or Selected Section -->
+    <div id="sidebarMiddleContent" class="flex-1 overflow-y-auto px-3 py-3 space-y-3">
+      <!-- Rendered dynamically by JS -->
+    </div>
+
+    <!-- Bottom Utility & Settings -->
+    <div class="p-3 border-t border-gemini-lightBorder dark:border-gemini-darkBorder space-y-1">
+      <button id="themeToggleBtn" class="w-full flex items-center justify-between px-3.5 py-2 rounded-full text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+        <span class="flex items-center gap-3">
+          <i data-lucide="sun-moon" class="w-4 h-4 text-blue-500"></i>
+          <span>Theme</span>
+        </span>
+        <span id="themeModeLabel" class="font-mono text-[11px] text-slate-500 dark:text-slate-400">Dark</span>
+      </button>
+
+      <button onclick="openInfoModal('apps')" class="w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+        <i data-lucide="blocks" class="w-4 h-4 text-purple-500"></i>
+        <span>Connected Apps</span>
+      </button>
+
+      <button onclick="openInfoModal('settings')" class="w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+        <i data-lucide="settings" class="w-4 h-4 text-slate-400"></i>
+        <span>Settings</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       2. MAIN WORKSPACE (TOP BAR + CENTRAL CHAT CANVAS + FIXED PROMPT BAR)
+  ========================================================================== -->
+  <div class="flex-1 flex flex-col min-w-0 h-full relative">
+
+    <!-- Clean Top Header Bar -->
+    <header class="h-14 px-4 md:px-6 flex items-center justify-between shrink-0 z-20">
+      <!-- Left: Sidebar Toggle & CrowTube Branding -->
+      <div class="flex items-center gap-3">
+        <button id="sidebarToggleBtn" class="p-2 rounded-full hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors" title="Toggle sidebar">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+
+        <div class="flex items-center gap-2 cursor-pointer select-none" onclick="createNewChat(true)">
+          <span class="text-lg font-semibold tracking-tight">CrowTube</span>
+          <span id="topBarModelTag" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-slate-600 dark:text-slate-300">CrowBot 2.3</span>
+        </div>
+      </div>
+
+      <!-- Right: Upload Crow Image + Medium Dark Green Upgrade Button + Google Login / Account -->
+      <div class="flex items-center gap-2.5">
+        <button id="headerUploadCrowBtn" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder text-xs font-medium transition-colors" title="Upload custom Crow image">
+          <i data-lucide="upload" class="w-3.5 h-3.5 text-blue-500"></i>
+          <span class="hidden lg:inline">Upload Crow Image</span>
+        </button>
+
+        <!-- Medium-sized Dark Green Upgrade Button -->
+        <button id="upgradeTopBtn" onclick="openPremiumModal()" class="flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-700 active:bg-emerald-900 text-white border border-emerald-600/50 text-xs sm:text-sm font-semibold shadow-sm transition-all" title="Upgrade CrowTube plan">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-300"></i>
+          <span id="upgradeTopLabel">Upgrade</span>
+        </button>
+
+        <!-- Google Login Button / Connected Google Profile Slot -->
+        <div id="googleAuthHeaderSlot" class="relative">
+          <!-- Rendered dynamically by JS -->
+        </div>
+      </div>
+    </header>
+
+    <!-- Scrollable Central Canvas / Chat Stream -->
+    <main id="chatScrollArea" class="flex-1 overflow-y-auto px-4 md:px-8 pt-4 pb-44 scroll-smooth">
+      <div class="max-w-[820px] mx-auto w-full">
+
+        <!-- WELCOME / NEW CHAT STATE -->
+        <div id="welcomeState" class="py-8 md:py-14 flex flex-col items-center text-center">
+          <!-- Clickable Centered Crow Avatar -->
+          <div onclick="document.getElementById('crowAvatarUploadInput').click()" class="relative w-24 h-24 md:w-28 md:h-28 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border-2 border-gemini-lightBorder dark:border-gemini-darkBorder shadow-lg flex items-center justify-center overflow-hidden crow-avatar-slot cursor-pointer group mb-5 transition-transform hover:scale-105" title="Click to upload your custom Crow image">
+            <!-- Crow SVG or Custom Uploaded Image -->
+          </div>
+
+          <h1 class="text-3xl md:text-5xl font-semibold tracking-tight mb-2">
+            <span class="crow-gradient-text">Hello, I'm CrowTube</span>
+          </h1>
+          <p class="text-base md:text-xl text-slate-500 dark:text-slate-400 font-normal mb-5">
+            How can the flock assist you today?
+          </p>
+
+          <!-- Model Tier Indicator Pill -->
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-xs mb-8">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="welcomeActiveModelLabel" class="font-medium text-blue-600 dark:text-blue-400">CrowBot 2.3</span>
+          </div>
+
+          <!-- 4 Clean Quick-Start Suggestion Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full text-left">
+            <button onclick="sendQuickPrompt('Compare Flock 1.0, Pigeon 1.5, Raven 2.0, and CrowBot 2.3.')" class="p-4 rounded-2xl bg-gemini-lightCard dark:bg-gemini-darkCard hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder/70 flex flex-col justify-between gap-4 transition-all">
+              <p class="text-xs md:text-sm font-medium leading-snug">Compare Flock 1.0, Pigeon 1.5, Raven 2.0, and CrowBot 2.3</p>
+              <div class="w-8 h-8 rounded-full bg-blue-500/15 text-blue-500 flex items-center justify-center self-end">
+                <i data-lucide="layers" class="w-4 h-4"></i>
+              </div>
+            </button>
+
+            <button onclick="sendQuickPrompt('Write a clean, well-commented Python script for a fast binary search algorithm with edge-case tests.')" class="p-4 rounded-2xl bg-gemini-lightCard dark:bg-gemini-darkCard hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder/70 flex flex-col justify-between gap-4 transition-all">
+              <p class="text-xs md:text-sm font-medium leading-snug">Write a clean Python binary search algorithm</p>
+              <div class="w-8 h-8 rounded-full bg-purple-500/15 text-purple-500 flex items-center justify-center self-end">
+                <i data-lucide="code-2" class="w-4 h-4"></i>
+              </div>
+            </button>
+
+            <button onclick="sendQuickPrompt('Drop a sharp, rhythmic 8-bar verse about a midnight crow watching over a neon city skyline.')" class="p-4 rounded-2xl bg-gemini-lightCard dark:bg-gemini-darkCard hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder/70 flex flex-col justify-between gap-4 transition-all">
+              <p class="text-xs md:text-sm font-medium leading-snug">Drop a rhythmic 8-bar midnight crow verse</p>
+              <div class="w-8 h-8 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center self-end">
+                <i data-lucide="mic-2" class="w-4 h-4"></i>
+              </div>
+            </button>
+
+            <button onclick="openLiveVoiceModal()" class="p-4 rounded-2xl bg-gemini-lightCard dark:bg-gemini-darkCard hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder/70 flex flex-col justify-between gap-4 transition-all">
+              <p class="text-xs md:text-sm font-medium leading-snug">Launch Live Voice Mode with medium-deep flow</p>
+              <div class="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center self-end">
+                <i data-lucide="audio-waveform" class="w-4 h-4"></i>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- ACTIVE CHAT THREAD -->
+        <div id="activeChatStream" class="hidden space-y-6 pb-8"></div>
+      </div>
+    </main>
+
+    <!-- =======================================================================
+         3. FIXED BOTTOM-CENTER PROMPT BAR
+    ======================================================================== -->
+    <div class="absolute bottom-0 left-0 right-0 px-4 md:px-8 pb-4 pt-6 bg-gradient-to-t from-gemini-lightBg via-gemini-lightBg/95 to-transparent dark:from-gemini-darkBg dark:via-gemini-darkBg/95 pointer-events-none z-20">
+      <div class="max-w-[820px] mx-auto w-full pointer-events-auto relative">
+
+        <!-- Active Mode / Attachment Badges -->
+        <div id="activePromptBadges" class="hidden mb-2 flex items-center gap-2 flex-wrap"></div>
+
+        <!-- Left "+" Attachment & Tools Popup Menu -->
+        <div id="plusToolsPopup" class="hidden absolute bottom-full left-0 mb-2.5 w-64 rounded-2xl bg-gemini-lightSidebar dark:bg-gemini-darkSidebar border border-gemini-lightBorder dark:border-gemini-darkBorder shadow-xl p-2 z-30">
+          <button onclick="document.getElementById('promptAttachmentInput').click(); togglePlusPopup(false);" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+            <i data-lucide="paperclip" class="w-4 h-4 text-blue-500"></i>
+            <span>Upload file / image</span>
+          </button>
+          <button onclick="setSpecialToolMode('image'); togglePlusPopup(false);" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+            <i data-lucide="image-plus" class="w-4 h-4 text-emerald-500"></i>
+            <span>Create image</span>
+          </button>
+          <button onclick="setSpecialToolMode('research'); togglePlusPopup(false);" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+            <i data-lucide="compass" class="w-4 h-4 text-purple-500"></i>
+            <span>Deep Research</span>
+          </button>
+          <button onclick="setSpecialToolMode('canvas'); togglePlusPopup(false);" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors">
+            <i data-lucide="layout-template" class="w-4 h-4 text-amber-500"></i>
+            <span>Canvas mode</span>
+          </button>
+        </div>
+
+        <!-- 4-Tier Crow Model Switcher Dropdown -->
+        <div id="modelSwitcherPopup" class="hidden absolute bottom-full right-24 mb-2.5 w-52 rounded-2xl bg-gemini-lightSidebar dark:bg-gemini-darkSidebar border border-gemini-lightBorder dark:border-gemini-darkBorder shadow-xl p-1.5 z-30">
+          <div id="modelSwitcherList" class="space-y-0.5">
+            <!-- Rendered by JS: Flock 1.0, Pigeon 1.5, Raven 2.0, CrowBot 2.3 -->
+          </div>
+        </div>
+
+        <!-- Rounded Pill / Card Prompt Input Container -->
+        <div class="rounded-3xl bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder shadow-lg px-3.5 py-2.5 transition-all focus-within:border-blue-500/60">
+          <!-- Center Auto-Resizing Input -->
+          <textarea id="promptInput" rows="1" placeholder="Ask CrowTube..." class="w-full bg-transparent border-0 outline-none resize-none text-sm md:text-base px-1.5 py-1 max-h-40 leading-relaxed placeholder-slate-500 dark:placeholder-slate-400"></textarea>
+
+          <!-- Bottom Row Inside Pill: Left '+' & Right Controls -->
+          <div class="flex items-center justify-between pt-1.5 mt-0.5">
+            <!-- Left '+' Button & Thinking Toggle -->
+            <div class="flex items-center gap-1.5">
+              <button id="plusToolsBtn" class="p-2 rounded-full hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover text-slate-600 dark:text-slate-300 transition-colors" title="Add files or tools">
+                <i data-lucide="plus" class="w-5 h-5"></i>
+              </button>
+
+              <button id="thinkingToggleBtn" onclick="toggleThinkingMode()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gemini-lightBorder dark:border-gemini-darkBorder text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-all" title="Toggle Thinking Mode">
+                <i data-lucide="brain" class="w-3.5 h-3.5 text-purple-500"></i>
+                <span>Thinking</span>
+              </button>
+            </div>
+
+            <!-- Right Controls: Model Switcher, Mic Dictation, Send, Live Voice Waveform -->
+            <div class="flex items-center gap-1.5">
+              <!-- Model Switcher Trigger -->
+              <button id="modelSwitcherBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors" title="Switch Model">
+                <span id="promptModelLabel">CrowBot 2.3</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-75"></i>
+              </button>
+
+              <!-- Microphone Dictation Button -->
+              <button id="micDictationBtn" class="p-2 rounded-full hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover text-slate-600 dark:text-slate-300 transition-colors" title="Voice dictation">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+              </button>
+
+              <!-- Send Button -->
+              <button id="sendMessageBtn" class="p-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-sm" title="Send message">
+                <i data-lucide="send-horizontal" class="w-4 h-4"></i>
+              </button>
+
+              <!-- Live Voice Mode Waveform Button -->
+              <button id="openLiveVoiceBtn" class="p-2.5 rounded-full bg-gradient-to-tr from-blue-600 via-purple-600 to-rose-500 text-white hover:opacity-90 shadow-md transition-all" title="CrowTube Live Voice Mode">
+                <i data-lucide="audio-waveform" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <p class="text-center text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+          CrowTube can make mistakes. Verify important details.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       4. FULL-SCREEN LIVE VOICE MODE OVERLAY (MEDIUM-DEEP MALE / EMINEM FLOW)
+  ========================================================================== -->
+  <div id="liveVoiceOverlay" class="fixed inset-0 z-50 hidden bg-slate-950/92 backdrop-blur-2xl text-white flex flex-col justify-between p-5 md:p-8">
+    <!-- Top Header -->
+    <div class="max-w-3xl mx-auto w-full flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="font-semibold text-sm tracking-wide">CrowTube Live Voice</span>
+        <span id="voiceModalModelBadge" class="font-mono text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-blue-300">CrowBot 2.3</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="toggleVoiceTuningBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-medium transition-colors">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-blue-400"></i>
+          <span>Voice Tuning</span>
+        </button>
+
+        <button id="closeLiveVoiceBtn" class="p-2 rounded-full bg-white/10 hover:bg-rose-500/30 text-slate-200 hover:text-white transition-colors" title="Exit Live Voice Mode">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Voice Tuning Drawer -->
+    <div id="voiceTuningPanel" class="hidden max-w-xl mx-auto w-full rounded-2xl bg-white/10 border border-white/15 p-4 space-y-3 my-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-blue-300">Vocal Profile — Medium-Deep Male Cadence</span>
+        <button onclick="resetVoiceSettings()" class="text-xs text-blue-400 hover:underline">Reset Defaults</button>
+      </div>
+
+      <div>
+        <label class="block text-[11px] text-slate-300 mb-1">Male Voice Selection</label>
+        <select id="voiceSelectDropdown" class="w-full rounded-xl bg-slate-900 border border-white/20 text-xs text-white px-3 py-2 outline-none"></select>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Pitch (Medium-Deep)</span>
+            <span id="pitchValueLabel" class="font-mono text-blue-300">0.80</span>
+          </div>
+          <input id="voicePitchInput" type="range" min="0.60" max="1.10" step="0.02" value="0.80" class="w-full accent-blue-500" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Speed / Rhythmic Cadence</span>
+            <span id="rateValueLabel" class="font-mono text-purple-300">1.16</span>
+          </div>
+          <input id="voiceRateInput" type="range" min="0.85" max="1.45" step="0.02" value="1.16" class="w-full accent-purple-500" />
+        </div>
+      </div>
+
+      <button onclick="playVoiceTestLine()" class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold transition-colors">
+        Test Voice
+      </button>
+    </div>
+
+    <!-- Center Pulsing Crow Orb + Animated Waveform Bars -->
+    <div class="flex-1 flex flex-col items-center justify-center text-center max-w-2xl mx-auto w-full my-4">
+      <div id="liveVoiceOrb" class="relative w-36 h-36 md:w-44 md:h-44 rounded-full p-1 bg-gradient-to-tr from-blue-500 via-purple-500 to-rose-500 shadow-2xl mb-6 transition-transform">
+        <div class="w-full h-full rounded-full bg-slate-950 flex items-center justify-center overflow-hidden crow-avatar-slot">
+          <!-- Crow Avatar -->
+        </div>
+      </div>
+
+      <!-- 12 Animated Waveform Bars -->
+      <div id="liveWaveformContainer" class="flex items-center justify-center gap-1.5 h-12 mb-4">
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+      </div>
+
+      <p id="liveVoiceStatusText" class="text-sm font-medium text-blue-300 mb-2">
+        Ready — Tap Mic or type below to speak with CrowBot 2.3
+      </p>
+      <p id="liveVoiceCaptionText" class="text-sm md:text-base text-slate-300 max-w-lg min-h-[3rem] leading-relaxed">
+        "Medium-deep male vocal flow locked in. Speak your prompt whenever you're ready."
+      </p>
+    </div>
+
+    <!-- Bottom Controls: Mic Toggle + Fallback Text Input -->
+    <div class="max-w-xl mx-auto w-full space-y-3">
+      <form id="voiceFallbackForm" class="flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-4 py-2">
+        <input id="voiceFallbackInput" type="text" placeholder="Or type here during Voice Mode..." class="flex-1 bg-transparent border-0 outline-none text-sm text-white placeholder-slate-400" />
+        <button type="submit" class="px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-xs font-semibold transition-colors">
+          Send
+        </button>
+      </form>
+
+      <div class="flex items-center justify-center gap-4">
+        <button id="liveMicToggleBtn" class="flex items-center gap-2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 font-semibold text-sm shadow-lg transition-all">
+          <i data-lucide="mic" id="liveMicIcon" class="w-4 h-4"></i>
+          <span id="liveMicLabel">Start Listening</span>
+        </button>
+
+        <button id="liveStopAudioBtn" class="p-3 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition-colors" title="Stop speaking">
+          <i data-lucide="square" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       5. SETTINGS / CONNECTED APPS / PREMIUM MODAL
+  ========================================================================== -->
+  <div id="infoModalBackdrop" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-gemini-lightSidebar dark:bg-gemini-darkSidebar border border-gemini-lightBorder dark:border-gemini-darkBorder p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="infoModalTitle" class="text-base font-semibold">Settings</h3>
+        <button onclick="closeInfoModal()" class="p-1.5 rounded-full hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="infoModalBody" class="text-xs text-slate-600 dark:text-slate-300 space-y-3 leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- CrowTube Premium Modal -->
+  <div id="premiumModalBackdrop" class="fixed inset-0 z-50 hidden bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-gemini-lightSidebar dark:bg-gemini-darkSidebar border border-gemini-lightBorder dark:border-gemini-darkBorder p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full bg-amber-500/15 text-amber-500 flex items-center justify-center">
+            <i data-lucide="crown" class="w-4 h-4"></i>
+          </div>
+          <h3 class="text-base font-semibold">CrowTube Premium</h3>
+        </div>
+        <button onclick="closePremiumModal()" class="p-1.5 rounded-full hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <p id="premiumModalDesc" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <strong>Raven 2.0</strong> and <strong>CrowBot 2.3</strong> are exclusive to CrowTube Premium members.
+      </p>
+
+      <div class="rounded-2xl bg-gemini-lightBg dark:bg-gemini-darkBg border border-gemini-lightBorder dark:border-gemini-darkBorder p-3.5 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-medium">Flock 1.0 & Pigeon 1.5</span>
+          <span class="text-emerald-500 font-medium">Included</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="font-medium">Raven 2.0</span>
+          <span id="premiumRavenTag" class="font-mono text-[11px] text-amber-500">Premium</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="font-medium">CrowBot 2.3</span>
+          <span id="premiumCrowBotTag" class="font-mono text-[11px] text-amber-500">Premium</span>
+        </div>
+      </div>
+
+      <div id="premiumModalActions" class="flex items-center gap-2 pt-1">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       6. GOOGLE ACCOUNT SIGN-IN MODAL
+  ========================================================================== -->
+  <div id="googleLoginModalBackdrop" class="fixed inset-0 z-50 hidden bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-white dark:bg-[#1e1f20] text-slate-900 dark:text-[#e3e3e3] border border-slate-200 dark:border-[#333537] shadow-2xl overflow-hidden">
+      <!-- Top Google Header Strip -->
+      <div class="px-6 py-3.5 border-b border-slate-200 dark:border-[#333537] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+          </svg>
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Sign in with Google</span>
+        </div>
+        <button onclick="closeGoogleLoginModal()" class="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-[#282a2c] text-slate-500 transition-colors" title="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Modal Content -->
+      <div class="p-6 space-y-5">
+        <div class="text-center space-y-1.5">
+          <div class="w-11 h-11 mx-auto rounded-full overflow-hidden border border-slate-200 dark:border-[#333537] crow-avatar-slot mb-2"></div>
+          <h3 class="text-xl font-semibold tracking-tight">Choose an account</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            to continue to <span class="font-semibold text-blue-600 dark:text-blue-400">CrowTube</span>
+          </p>
+        </div>
+
+        <!-- Real Google OAuth 2.0 Button (Rendered when Client ID is saved) -->
+        <div id="realGoogleOAuthSection" class="hidden space-y-2">
+          <div id="realGoogleSignInBtnContainer" class="flex justify-center"></div>
+          <div class="relative flex py-1 items-center">
+            <div class="flex-grow border-t border-slate-200 dark:border-[#333537]"></div>
+            <span class="shrink mx-3 text-[10px] uppercase tracking-wider text-slate-400">or local accounts</span>
+            <div class="flex-grow border-t border-slate-200 dark:border-[#333537]"></div>
+          </div>
+        </div>
+
+        <!-- Saved / Quick Google Accounts List -->
+        <div id="googleSavedAccountsList" class="divide-y divide-slate-200 dark:divide-[#333537] border border-slate-200 dark:border-[#333537] rounded-2xl overflow-hidden">
+          <!-- Rendered dynamically by JS -->
+        </div>
+
+        <!-- Use Another Google Account Toggle & Form -->
+        <div>
+          <button id="toggleCustomGoogleFormBtn" type="button" onclick="toggleCustomGoogleAccountForm()" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl border border-slate-200 dark:border-[#333537] hover:bg-slate-50 dark:hover:bg-[#282a2c] text-xs font-medium transition-colors">
+            <div class="w-7 h-7 rounded-full bg-slate-100 dark:bg-[#282a2c] flex items-center justify-center text-slate-600 dark:text-slate-300">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+            </div>
+            <span>Use another Google account</span>
+          </button>
+
+          <form id="customGoogleLoginForm" onsubmit="handleCustomGoogleLoginSubmit(event)" class="hidden mt-3 p-4 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-[#333537] space-y-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Google Email</label>
+              <input id="customGoogleEmailInput" type="email" required placeholder="you@gmail.com" class="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#333537] text-xs outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Display Name</label>
+              <input id="customGoogleNameInput" type="text" placeholder="Your Name" class="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-[#1e1f20] border border-slate-300 dark:border-[#333537] text-xs outline-none focus:border-blue-500" />
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button type="button" onclick="toggleCustomGoogleAccountForm(false)" class="px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#282a2c]">
+                Cancel
+              </button>
+              <button type="submit" class="px-4 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-sm transition-colors">
+                Continue
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Google Cloud Console OAuth Setup Helper -->
+        <div class="rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-[#333537] p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Google OAuth Configuration</span>
+            <span id="oauthStatusPill" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-500">Local Mode</span>
+          </div>
+
+          <div class="space-y-1">
+            <label class="block text-[10px] text-slate-500 dark:text-slate-400">Authorized JavaScript Origin (paste into Google Cloud):</label>
+            <div class="flex items-center gap-1.5">
+              <input id="oauthOriginDisplayInput" type="text" readonly value="http://localhost:8080" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#333537] font-mono text-[11px] text-slate-700 dark:text-slate-200 outline-none" />
+              <button type="button" onclick="copyOAuthOriginUrl()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-[#282a2c] hover:bg-slate-300 dark:hover:bg-[#333537] text-[11px] font-medium transition-colors shrink-0">
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <label class="block text-[10px] text-slate-500 dark:text-slate-400">Google OAuth Client ID (optional for live Google Sign-In):</label>
+            <div class="flex items-center gap-1.5">
+              <input id="googleClientIdInput" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#333537] font-mono text-[11px] outline-none focus:border-blue-500" />
+              <button type="button" onclick="saveGoogleOAuthClientId()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition-colors shrink-0">
+                Connect
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          To continue, Google will share your name, email address, and profile picture with CrowTube.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       CROWTUBE STATE, STORAGE & 4-TIER MODEL CONFIGURATION
+    ========================================================================= */
+    const apiKey = ""; // Runtime API key injected automatically
+
+    const STORAGE = {
+      AVATAR: 'crowtube_avatar_v1',
+      CHATS: 'crowtube_chats_v1',
+      MODEL: 'crowtube_model_v1',
+      THEME: 'crowtube_theme_v1',
+      VOICE: 'crowtube_voice_v1',
+      PREMIUM: 'crowtube_premium_v1',
+      THINKING: 'crowtube_thinking_v1',
+      GOOGLE_USER: 'crowtube_google_user_v1',
+      GOOGLE_ACCOUNTS: 'crowtube_google_accounts_v1',
+      GOOGLE_CLIENT_ID: 'crowtube_google_client_id_v1'
+    };
+
+    // Custom Default Crow SVG Avatar
+    const DEFAULT_CROW_SVG = `
+      <svg viewBox="0 0 120 120" class="w-full h-full p-2.5" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="crowPlumeGrad" x1="20" y1="20" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#1e293b"/>
+            <stop offset="55%" stop-color="#0f172a"/>
+            <stop offset="100%" stop-color="#312e81"/>
+          </linearGradient>
+          <linearGradient id="crowAccentGrad" x1="25" y1="25" x2="95" y2="95" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#4285f4"/>
+            <stop offset="50%" stop-color="#9b72cb"/>
+            <stop offset="100%" stop-color="#d96570"/>
+          </linearGradient>
+        </defs>
+        <circle cx="60" cy="60" r="52" fill="url(#crowPlumeGrad)" stroke="url(#crowAccentGrad)" stroke-width="2.5"/>
+        <!-- Stylized Crow Head & Beak -->
+        <path d="M32 88 C36 62, 50 38, 72 34 C81 32, 88 37, 91 42 L106 47 L90 53 C88 68, 76 84, 56 90 Z" fill="#090d16" stroke="url(#crowAccentGrad)" stroke-width="2.2" stroke-linejoin="round"/>
+        <!-- Wing Feather Lines -->
+        <path d="M40 78 Q56 62 74 60" stroke="#4285f4" stroke-width="2" stroke-linecap="round"/>
+        <path d="M46 84 Q60 72 76 70" stroke="#9b72cb" stroke-width="1.8" stroke-linecap="round"/>
+        <!-- Sharp Eye -->
+        <circle cx="77" cy="43" r="3.2" fill="#38bdf8"/>
+        <circle cx="78" cy="42" r="1.1" fill="#ffffff"/>
+      </svg>
+    `;
+
+    // 4-Tier Crow Model Lineup (Numeric Versions, Gemini-style)
+    const CROW_MODELS = {
+      flock: {
+        id: 'flock',
+        name: 'Flock 1.0',
+        premium: false,
+        geminiModel: 'gemini-3-flash-preview',
+        systemPrompt: 'You are Flock 1.0, a tier of CrowTube AI. Respond concisely in 1 to 3 clear sentences.'
+      },
+      pigeon: {
+        id: 'pigeon',
+        name: 'Pigeon 1.5',
+        premium: false,
+        geminiModel: 'gemini-3-flash-preview',
+        systemPrompt: 'You are Pigeon 1.5, a tier of CrowTube AI. Provide clear, well-structured responses.'
+      },
+      raven: {
+        id: 'raven',
+        name: 'Raven 2.0',
+        premium: true,
+        geminiModel: 'gemini-3-flash-preview',
+        systemPrompt: 'You are Raven 2.0, a tier of CrowTube AI. Provide thorough technical explanations, step-by-step logic, and clean, well-commented code.'
+      },
+      crowbot: {
+        id: 'crowbot',
+        name: 'CrowBot 2.3',
+        premium: true,
+        geminiModel: 'gemini-3-flash-preview',
+        systemPrompt: 'You are CrowBot 2.3, the flagship tier of CrowTube AI. Deliver comprehensive, structured, and accurate answers across every task.'
+      }
+    };
+
+    const CUSTOM_CROW_MODES = [
+      {
+        title: 'Swift Scout',
+        model: 'flock',
+        desc: '1.0',
+        starter: 'Give me a 3-bullet summary of the latest breakthroughs in renewable energy.'
+      },
+      {
+        title: 'Daily Messenger',
+        model: 'pigeon',
+        desc: '1.5',
+        starter: 'Draft a clear, professional follow-up email after a project kickoff meeting.'
+      },
+      {
+        title: 'Code Architect',
+        model: 'raven',
+        desc: '2.0',
+        starter: 'Build a clean, responsive HTML/CSS/JS Pomodoro timer in a single file.'
+      },
+      {
+        title: 'Apex Strategist',
+        model: 'crowbot',
+        desc: '2.3',
+        starter: 'Design a complete system architecture and roadmap for a real-time multimodal AI app.'
+      }
+    ];
+
+    // Load persisted state safely
+    let savedChats = [];
+    try {
+      const rawChats = localStorage.getItem(STORAGE.CHATS);
+      if (rawChats) savedChats = JSON.parse(rawChats);
+    } catch (_) {}
+
+    let savedVoice = { pitch: 0.80, rate: 1.16, voiceURI: '' };
+    try {
+      const rawVoice = localStorage.getItem(STORAGE.VOICE);
+      if (rawVoice) savedVoice = { ...savedVoice, ...JSON.parse(rawVoice) };
+    } catch (_) {}
+
+    let savedGoogleUser = null;
+    try {
+      const rawUser = localStorage.getItem(STORAGE.GOOGLE_USER);
+      if (rawUser) savedGoogleUser = JSON.parse(rawUser);
+    } catch (_) {}
+
+    const DEFAULT_GOOGLE_ACCOUNTS = [
+      {
+        name: 'Jordan Vance',
+        email: 'jordan.vance@gmail.com',
+        color: 'from-blue-600 to-indigo-600'
+      },
+      {
+        name: 'CrowTube Creator',
+        email: 'creator.crowtube@gmail.com',
+        color: 'from-emerald-600 to-teal-600'
+      }
+    ];
+
+    let savedGoogleAccounts = DEFAULT_GOOGLE_ACCOUNTS;
+    try {
+      const rawAccounts = localStorage.getItem(STORAGE.GOOGLE_ACCOUNTS);
+      if (rawAccounts) {
+        const parsed = JSON.parse(rawAccounts);
+        if (Array.isArray(parsed) && parsed.length > 0) savedGoogleAccounts = parsed;
+      }
+    } catch (_) {}
+
+    const appState = {
+      customAvatar: localStorage.getItem(STORAGE.AVATAR) || null,
+      chats: Array.isArray(savedChats) ? savedChats : [],
+      activeChatId: null,
+      googleUser: savedGoogleUser,
+      savedGoogleAccounts: savedGoogleAccounts,
+      googleClientId: localStorage.getItem(STORAGE.GOOGLE_CLIENT_ID) || '',
+      isPremium: localStorage.getItem(STORAGE.PREMIUM) === 'true',
+      thinkingMode: localStorage.getItem(STORAGE.THINKING) === 'true',
+      activeModel: localStorage.getItem(STORAGE.MODEL) || 'pigeon',
+      pendingUnlockModel: null,
+      sidebarTab: 'chats',
+      specialTool: null,
+      attachment: null,
+      isLoading: false,
+      voiceModalOpen: false,
+      isListening: false,
+      recognition: null,
+      voices: [],
+      selectedVoiceURI: savedVoice.voiceURI || '',
+      pitch: Number(savedVoice.pitch) || 0.80,
+      rate: Number(savedVoice.rate) || 1.16
+    };
+
+    if (!CROW_MODELS[appState.activeModel] || (CROW_MODELS[appState.activeModel].premium && !appState.isPremium)) {
+      appState.activeModel = appState.isPremium ? 'crowbot' : 'pigeon';
+    }
+
+    function persistChats() {
+      try {
+        localStorage.setItem(STORAGE.CHATS, JSON.stringify(appState.chats));
+      } catch (_) {}
+    }
+
+    function getCrowAvatarHTML() {
+      if (appState.customAvatar) {
+        return `<img src="${appState.customAvatar}" alt="CrowTube Avatar" class="w-full h-full object-cover" />`;
+      }
+      return DEFAULT_CROW_SVG;
+    }
+
+    function renderAllAvatars() {
+      const html = getCrowAvatarHTML();
+      document.querySelectorAll('.crow-avatar-slot').forEach(slot => {
+        slot.innerHTML = html;
+      });
+    }
+
+    function resetCrowAvatar() {
+      appState.customAvatar = null;
+      localStorage.removeItem(STORAGE.AVATAR);
+      renderAllAvatars();
+      renderChatStream();
+      showToast('Reset to default Crow avatar');
+    }
+
+    function renderModelSwitcherDropdown() {
+      const list = document.getElementById('modelSwitcherList');
+      if (!list) return;
+      list.innerHTML = Object.values(CROW_MODELS).map(model => {
+        const isLocked = model.premium && !appState.isPremium;
+        const isActive = !isLocked && appState.activeModel === model.id;
+        return `
+          <button onclick="selectModel('${model.id}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors ${isLocked ? 'opacity-55 text-slate-500 dark:text-slate-400 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover' : isActive ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400' : 'text-slate-700 dark:text-slate-200 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover'}">
+            <span class="flex items-center gap-1.5">
+              <span>${model.name}</span>
+              ${isLocked ? '<i data-lucide="lock" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>' : ''}
+            </span>
+            ${isActive ? '<i data-lucide="check" class="w-3.5 h-3.5 text-blue-500"></i>' : ''}
+          </button>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateModelLabels() {
+      const model = CROW_MODELS[appState.activeModel] || CROW_MODELS.pigeon;
+      const topTag = document.getElementById('topBarModelTag');
+      const welcomeLabel = document.getElementById('welcomeActiveModelLabel');
+      const promptLabel = document.getElementById('promptModelLabel');
+      const voiceBadge = document.getElementById('voiceModalModelBadge');
+      const voiceStatus = document.getElementById('liveVoiceStatusText');
+
+      if (topTag) topTag.textContent = model.name;
+      if (welcomeLabel) welcomeLabel.textContent = model.name;
+      if (promptLabel) promptLabel.textContent = model.name;
+      if (voiceBadge) voiceBadge.textContent = model.name;
+      if (voiceStatus && !appState.isListening) {
+        voiceStatus.textContent = `Ready — Tap Mic or type below to speak with ${model.name}`;
+      }
+    }
+
+    function selectModel(modelId) {
+      const targetModel = CROW_MODELS[modelId];
+      if (!targetModel) return;
+      if (targetModel.premium && !appState.isPremium) {
+        toggleModelPopup(false);
+        openPremiumModal(modelId);
+        return;
+      }
+      appState.activeModel = modelId;
+      localStorage.setItem(STORAGE.MODEL, modelId);
+      updateModelLabels();
+      renderModelSwitcherDropdown();
+      toggleModelPopup(false);
+      showToast(`Switched to ${targetModel.name}`);
+    }
+
+    function toggleThinkingMode() {
+      appState.thinkingMode = !appState.thinkingMode;
+      try {
+        localStorage.setItem(STORAGE.THINKING, String(appState.thinkingMode));
+      } catch (_) {}
+      updateThinkingUI();
+      showToast(appState.thinkingMode ? 'Thinking Mode enabled' : 'Thinking Mode off');
+    }
+
+    function updateThinkingUI() {
+      const btn = document.getElementById('thinkingToggleBtn');
+      if (!btn) return;
+      if (appState.thinkingMode) {
+        btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/15 border border-purple-500/50 text-xs font-medium text-purple-600 dark:text-purple-300 shadow-sm transition-all';
+      } else {
+        btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gemini-lightBorder dark:border-gemini-darkBorder text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-all';
+      }
+    }
+
+    function updatePremiumUI() {
+      const upgradeBtn = document.getElementById('upgradeTopBtn');
+      const upgradeLabel = document.getElementById('upgradeTopLabel');
+      if (upgradeLabel) {
+        upgradeLabel.textContent = appState.isPremium ? 'Premium' : 'Upgrade';
+      }
+      if (upgradeBtn) {
+        upgradeBtn.className = appState.isPremium
+          ? 'flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-900/90 hover:bg-emerald-800 text-emerald-100 border border-emerald-500/60 text-xs sm:text-sm font-semibold shadow-sm transition-all'
+          : 'flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-800 hover:bg-emerald-700 active:bg-emerald-900 text-white border border-emerald-600/50 text-xs sm:text-sm font-semibold shadow-sm transition-all';
+      }
+    }
+
+    /* =========================================================================
+       GOOGLE ACCOUNT LOGIN & PROFILE MANAGEMENT
+    ========================================================================= */
+    function getGoogleIconSVG(sizeClass = 'w-4 h-4') {
+      return `
+        <svg class="${sizeClass} shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+        </svg>
+      `;
+    }
+
+    function getUserInitials(name, email) {
+      const source = (name || email || 'G').trim();
+      const parts = source.split(/\s+/);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+      return source.slice(0, 2).toUpperCase();
+    }
+
+    function renderGoogleAuthHeader() {
+      const slot = document.getElementById('googleAuthHeaderSlot');
+      if (!slot) return;
+
+      if (!appState.googleUser) {
+        slot.innerHTML = `
+          <button onclick="openGoogleLoginModal()" class="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white dark:bg-[#202124] hover:bg-slate-50 dark:hover:bg-[#2a2b2f] text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 text-xs sm:text-sm font-medium shadow-sm transition-all" title="Sign in with Google">
+            ${getGoogleIconSVG('w-4 h-4')}
+            <span>Sign in</span>
+          </button>
+        `;
+        return;
+      }
+
+      const user = appState.googleUser;
+      const initials = getUserInitials(user.name, user.email);
+      const gradColor = user.color || 'from-blue-600 to-indigo-600';
+      const avatarSmall = user.picture
+        ? `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name)}" class="w-7 h-7 rounded-full object-cover" onerror="this.style.display='none'" />`
+        : `<div class="w-7 h-7 rounded-full bg-gradient-to-tr ${gradColor} text-white flex items-center justify-center text-xs font-bold shadow-sm">${escapeHtml(initials)}</div>`;
+      const avatarLarge = user.picture
+        ? `<img src="${escapeHtml(user.picture)}" alt="${escapeHtml(user.name)}" class="w-10 h-10 rounded-full object-cover shrink-0" onerror="this.style.display='none'" />`
+        : `<div class="w-10 h-10 rounded-full bg-gradient-to-tr ${gradColor} text-white flex items-center justify-center text-sm font-bold shrink-0">${escapeHtml(initials)}</div>`;
+
+      slot.innerHTML = `
+        <button id="googleProfileBtn" onclick="toggleGoogleAccountDropdown()" class="relative flex items-center gap-2 p-1 pr-2.5 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder transition-colors" title="${escapeHtml(user.email)}">
+          ${avatarSmall}
+          <span class="hidden md:inline text-xs font-medium max-w-[110px] truncate">${escapeHtml(user.name)}</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-70"></i>
+        </button>
+
+        <!-- Google Account Popover Menu -->
+        <div id="googleAccountDropdown" class="hidden absolute right-0 mt-2 w-72 rounded-3xl bg-white dark:bg-[#1e1f20] border border-slate-200 dark:border-[#333537] shadow-2xl p-4 z-50 space-y-3">
+          <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            ${getGoogleIconSVG('w-3.5 h-3.5')}
+            <span>Connected with Google</span>
+          </div>
+
+          <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-[#131314] border border-slate-200 dark:border-[#333537]">
+            ${avatarLarge}
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold truncate">${escapeHtml(user.name)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(user.email)}</div>
+            </div>
+          </div>
+
+          <div class="space-y-1 pt-1">
+            <button onclick="toggleGoogleAccountDropdown(false); openGoogleLoginModal();" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium hover:bg-slate-100 dark:hover:bg-[#282a2c] transition-colors">
+              <i data-lucide="users" class="w-3.5 h-3.5 text-blue-500"></i>
+              <span>Switch Google account</span>
+            </button>
+            <button onclick="signOutGoogleAccount()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition-colors">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleGoogleAccountDropdown(forceState) {
+      const menu = document.getElementById('googleAccountDropdown');
+      if (!menu) return;
+      const shouldShow = typeof forceState === 'boolean' ? forceState : menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !shouldShow);
+    }
+
+    function renderSavedGoogleAccountsList() {
+      const list = document.getElementById('googleSavedAccountsList');
+      if (!list) return;
+      list.innerHTML = appState.savedGoogleAccounts.map(acc => {
+        const initials = getUserInitials(acc.name, acc.email);
+        const grad = acc.color || 'from-blue-600 to-indigo-600';
+        const isCurrent = appState.googleUser && appState.googleUser.email.toLowerCase() === acc.email.toLowerCase();
+        return `
+          <button type="button" onclick="signInWithGoogleAccount('${escapeHtml(acc.email)}', '${escapeHtml(acc.name)}', '${escapeHtml(grad)}')" class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-[#282a2c] transition-colors">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-full bg-gradient-to-tr ${grad} text-white flex items-center justify-center text-xs font-bold shrink-0">
+                ${escapeHtml(initials)}
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-semibold truncate">${escapeHtml(acc.name)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(acc.email)}</div>
+              </div>
+            </div>
+            ${isCurrent ? '<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 shrink-0">Signed in</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function openGoogleLoginModal() {
+      renderAllAvatars();
+      renderSavedGoogleAccountsList();
+      toggleCustomGoogleAccountForm(false);
+
+      const originInput = document.getElementById('oauthOriginDisplayInput');
+      if (originInput) {
+        const origin = window.location.origin;
+        originInput.value = (origin && origin !== 'null' && origin.startsWith('http')) ? origin : 'http://localhost:8080';
+      }
+
+      const clientIdInput = document.getElementById('googleClientIdInput');
+      if (clientIdInput) {
+        clientIdInput.value = appState.googleClientId || '';
+      }
+
+      renderRealGoogleOAuthButton();
+      document.getElementById('googleLoginModalBackdrop')?.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function copyOAuthOriginUrl() {
+      const originInput = document.getElementById('oauthOriginDisplayInput');
+      if (!originInput) return;
+      originInput.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Copied ${originInput.value}`);
+      } catch (_) {}
+    }
+
+    function saveGoogleOAuthClientId() {
+      const input = document.getElementById('googleClientIdInput');
+      if (!input) return;
+      const val = input.value.trim();
+      appState.googleClientId = val;
+      try {
+        if (val) {
+          localStorage.setItem(STORAGE.GOOGLE_CLIENT_ID, val);
+        } else {
+          localStorage.removeItem(STORAGE.GOOGLE_CLIENT_ID);
+        }
+      } catch (_) {}
+      renderRealGoogleOAuthButton();
+      showToast(val ? 'Google OAuth Client ID saved' : 'Cleared Google OAuth Client ID');
+    }
+
+    function decodeGoogleJwtPayload(token) {
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+          .join('')
+      );
+      return JSON.parse(jsonPayload);
+    }
+
+    function handleGoogleCredentialResponse(response) {
+      try {
+        const payload = decodeGoogleJwtPayload(response.credential);
+        const userObj = {
+          email: payload.email,
+          name: payload.name || payload.email,
+          picture: payload.picture || null,
+          color: 'from-blue-600 to-indigo-600',
+          provider: 'google_oauth',
+          signedInAt: Date.now()
+        };
+        appState.googleUser = userObj;
+        localStorage.setItem(STORAGE.GOOGLE_USER, JSON.stringify(userObj));
+        renderGoogleAuthHeader();
+        closeGoogleLoginModal();
+        showToast(`Connected Google Account: ${userObj.name}`);
+      } catch (err) {
+        showToast('Could not verify Google sign-in token');
+      }
+    }
+
+    async function handleGoogleOAuthRedirectCallback() {
+      const hash = window.location.hash ? window.location.hash.substring(1) : '';
+      if (!hash) return;
+      const params = new URLSearchParams(hash);
+      const idToken = params.get('id_token');
+      const accessToken = params.get('access_token');
+
+      if (idToken) {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        handleGoogleCredentialResponse({ credential: idToken });
+        return;
+      }
+
+      if (accessToken) {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        try {
+          const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          if (!res.ok) throw new Error('Userinfo fetch failed');
+          const profile = await res.json();
+          const userObj = {
+            email: profile.email,
+            name: profile.name || profile.email,
+            picture: profile.picture || null,
+            color: 'from-blue-600 to-indigo-600',
+            provider: 'google_oauth',
+            signedInAt: Date.now()
+          };
+          appState.googleUser = userObj;
+          localStorage.setItem(STORAGE.GOOGLE_USER, JSON.stringify(userObj));
+          renderGoogleAuthHeader();
+          showToast(`Connected Google Account: ${userObj.name}`);
+        } catch (_) {
+          showToast('Could not fetch Google profile from redirect token');
+        }
+      }
+    }
+
+    function renderRealGoogleOAuthButton() {
+      const section = document.getElementById('realGoogleOAuthSection');
+      const container = document.getElementById('realGoogleSignInBtnContainer');
+      const statusPill = document.getElementById('oauthStatusPill');
+      if (!section || !container) return;
+
+      if (!appState.googleClientId) {
+        section.classList.add('hidden');
+        if (statusPill) {
+          statusPill.textContent = 'Local Mode';
+          statusPill.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-500';
+        }
+        return;
+      }
+
+      section.classList.remove('hidden');
+      if (statusPill) {
+        statusPill.textContent = 'OAuth Ready';
+        statusPill.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500';
+      }
+
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        container.innerHTML = '';
+        window.google.accounts.id.initialize({
+          client_id: appState.googleClientId,
+          ux_mode: 'popup',
+          callback: handleGoogleCredentialResponse
+        });
+        window.google.accounts.id.renderButton(container, {
+          theme: document.documentElement.classList.contains('dark') ? 'filled_black' : 'outline',
+          size: 'large',
+          shape: 'pill',
+          width: 320
+        });
+      } else {
+        container.innerHTML = `<p class="text-[11px] text-amber-500 text-center">Loading Google Identity Services...</p>`;
+      }
+    }
+
+    function closeGoogleLoginModal() {
+      document.getElementById('googleLoginModalBackdrop')?.classList.add('hidden');
+    }
+
+    function toggleCustomGoogleAccountForm(forceState) {
+      const form = document.getElementById('customGoogleLoginForm');
+      if (!form) return;
+      const shouldShow = typeof forceState === 'boolean' ? forceState : form.classList.contains('hidden');
+      form.classList.toggle('hidden', !shouldShow);
+      if (shouldShow) {
+        document.getElementById('customGoogleEmailInput')?.focus();
+      }
+    }
+
+    function signInWithGoogleAccount(email, name, color = 'from-blue-600 to-indigo-600') {
+      const cleanEmail = String(email || '').trim();
+      if (!cleanEmail) return;
+      const cleanName = String(name || '').trim() || cleanEmail.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+      const userObj = {
+        email: cleanEmail,
+        name: cleanName,
+        color: color,
+        provider: 'google',
+        signedInAt: Date.now()
+      };
+
+      appState.googleUser = userObj;
+
+      // Save to quick chooser list if not already present
+      if (!appState.savedGoogleAccounts.some(a => a.email.toLowerCase() === cleanEmail.toLowerCase())) {
+        appState.savedGoogleAccounts.unshift({ name: cleanName, email: cleanEmail, color });
+        try {
+          localStorage.setItem(STORAGE.GOOGLE_ACCOUNTS, JSON.stringify(appState.savedGoogleAccounts.slice(0, 5)));
+        } catch (_) {}
+      }
+
+      try {
+        localStorage.setItem(STORAGE.GOOGLE_USER, JSON.stringify(userObj));
+      } catch (_) {}
+
+      renderGoogleAuthHeader();
+      closeGoogleLoginModal();
+      showToast(`Signed in with Google as ${cleanName}`);
+    }
+
+    function handleCustomGoogleLoginSubmit(event) {
+      event.preventDefault();
+      const emailInput = document.getElementById('customGoogleEmailInput');
+      const nameInput = document.getElementById('customGoogleNameInput');
+      if (!emailInput || !emailInput.value.trim()) return;
+
+      const palette = [
+        'from-blue-600 to-indigo-600',
+        'from-purple-600 to-pink-600',
+        'from-emerald-600 to-teal-600',
+        'from-amber-600 to-orange-600'
+      ];
+      const randomColor = palette[Math.floor(Math.random() * palette.length)];
+
+      signInWithGoogleAccount(emailInput.value.trim(), nameInput?.value.trim(), randomColor);
+      emailInput.value = '';
+      if (nameInput) nameInput.value = '';
+    }
+
+    function signOutGoogleAccount() {
+      appState.googleUser = null;
+      try {
+        localStorage.removeItem(STORAGE.GOOGLE_USER);
+      } catch (_) {}
+      renderGoogleAuthHeader();
+      showToast('Signed out of Google account');
+    }
+
+    function openPremiumModal(requestedModelId = null) {
+      appState.pendingUnlockModel = requestedModelId;
+      const backdrop = document.getElementById('premiumModalBackdrop');
+      const desc = document.getElementById('premiumModalDesc');
+      const actions = document.getElementById('premiumModalActions');
+      const ravenTag = document.getElementById('premiumRavenTag');
+      const crowbotTag = document.getElementById('premiumCrowBotTag');
+      if (!backdrop || !desc || !actions) return;
+
+      if (appState.isPremium) {
+        desc.innerHTML = `Your <strong>CrowTube Premium</strong> membership is active. Both <strong>Raven 2.0</strong> and <strong>CrowBot 2.3</strong> are unlocked.`;
+        if (ravenTag) ravenTag.innerHTML = `<span class="text-emerald-500">Unlocked</span>`;
+        if (crowbotTag) crowbotTag.innerHTML = `<span class="text-emerald-500">Unlocked</span>`;
+        actions.innerHTML = `
+          <button onclick="setPremiumStatus(false)" class="flex-1 py-2.5 rounded-full bg-gemini-lightHover dark:bg-gemini-darkHover text-xs font-medium transition-colors">
+            Switch to Free Plan
+          </button>
+          <button onclick="closePremiumModal()" class="flex-1 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors">
+            Done
+          </button>
+        `;
+      } else {
+        const targetLabel = requestedModelId && CROW_MODELS[requestedModelId]
+          ? `<strong>${CROW_MODELS[requestedModelId].name}</strong> requires a CrowTube Premium membership.`
+          : `<strong>Raven 2.0</strong> and <strong>CrowBot 2.3</strong> are locked on the Free plan.`;
+        desc.innerHTML = `${targetLabel} Activate CrowTube Premium to unlock all models.`;
+        if (ravenTag) ravenTag.innerHTML = `<span class="inline-flex items-center gap-1 text-amber-500"><i data-lucide="lock" class="w-3 h-3"></i> Locked</span>`;
+        if (crowbotTag) crowbotTag.innerHTML = `<span class="inline-flex items-center gap-1 text-amber-500"><i data-lucide="lock" class="w-3 h-3"></i> Locked</span>`;
+        actions.innerHTML = `
+          <button onclick="closePremiumModal()" class="flex-1 py-2.5 rounded-full bg-gemini-lightHover dark:bg-gemini-darkHover text-xs font-medium transition-colors">
+            Not Now
+          </button>
+          <button onclick="setPremiumStatus(true)" class="flex-1 py-2.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-95 text-slate-950 text-xs font-semibold shadow-md transition-all">
+            Activate Premium
+          </button>
+        `;
+      }
+
+      backdrop.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closePremiumModal() {
+      const backdrop = document.getElementById('premiumModalBackdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function setPremiumStatus(enabled) {
+      appState.isPremium = Boolean(enabled);
+      try {
+        localStorage.setItem(STORAGE.PREMIUM, String(appState.isPremium));
+      } catch (_) {}
+
+      if (appState.isPremium) {
+        if (appState.pendingUnlockModel && CROW_MODELS[appState.pendingUnlockModel]) {
+          appState.activeModel = appState.pendingUnlockModel;
+          localStorage.setItem(STORAGE.MODEL, appState.activeModel);
+        }
+        showToast('CrowTube Premium activated — Raven 2.0 & CrowBot 2.3 unlocked');
+      } else {
+        if (CROW_MODELS[appState.activeModel]?.premium) {
+          appState.activeModel = 'pigeon';
+          localStorage.setItem(STORAGE.MODEL, 'pigeon');
+        }
+        showToast('Switched to Free plan — Raven 2.0 & CrowBot 2.3 locked');
+      }
+
+      appState.pendingUnlockModel = null;
+      updatePremiumUI();
+      updateModelLabels();
+      renderModelSwitcherDropdown();
+      renderSidebarMiddle();
+      closePremiumModal();
+    }
+
+    function togglePlusPopup(forceState) {
+      const popup = document.getElementById('plusToolsPopup');
+      if (!popup) return;
+      const shouldShow = typeof forceState === 'boolean' ? forceState : popup.classList.contains('hidden');
+      popup.classList.toggle('hidden', !shouldShow);
+    }
+
+    function toggleModelPopup(forceState) {
+      const popup = document.getElementById('modelSwitcherPopup');
+      if (!popup) return;
+      const shouldShow = typeof forceState === 'boolean' ? forceState : popup.classList.contains('hidden');
+      popup.classList.toggle('hidden', !shouldShow);
+    }
+
+    function setSpecialToolMode(tool) {
+      appState.specialTool = appState.specialTool === tool ? null : tool;
+      renderPromptBadges();
+    }
+
+    function clearSpecialTool() {
+      appState.specialTool = null;
+      renderPromptBadges();
+    }
+
+    function clearAttachment() {
+      appState.attachment = null;
+      renderPromptBadges();
+    }
+
+    function renderPromptBadges() {
+      const container = document.getElementById('activePromptBadges');
+      if (!container) return;
+      const badges = [];
+
+      const toolMeta = {
+        image: { label: 'Create image', icon: 'image-plus', color: 'text-emerald-500' },
+        research: { label: 'Deep Research', icon: 'compass', color: 'text-purple-500' },
+        canvas: { label: 'Canvas mode', icon: 'layout-template', color: 'text-amber-500' }
+      };
+
+      if (appState.specialTool && toolMeta[appState.specialTool]) {
+        const t = toolMeta[appState.specialTool];
+        badges.push(`
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-xs font-medium">
+            <i data-lucide="${t.icon}" class="w-3.5 h-3.5 ${t.color}"></i>
+            <span>${t.label}</span>
+            <button onclick="clearSpecialTool()" class="ml-1 hover:text-rose-500"><i data-lucide="x" class="w-3 h-3"></i></button>
+          </span>
+        `);
+      }
+
+      if (appState.attachment) {
+        badges.push(`
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-xs font-medium">
+            <i data-lucide="${appState.attachment.type === 'image' ? 'image' : 'file-text'}" class="w-3.5 h-3.5 text-blue-500"></i>
+            <span class="max-w-[160px] truncate">${escapeHtml(appState.attachment.name)}</span>
+            <button onclick="clearAttachment()" class="ml-1 hover:text-rose-500"><i data-lucide="x" class="w-3 h-3"></i></button>
+          </span>
+        `);
+      }
+
+      if (badges.length === 0) {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+      } else {
+        container.classList.remove('hidden');
+        container.innerHTML = badges.join('');
+        if (window.lucide) lucide.createIcons();
+      }
+    }
+
+    /* =========================================================================
+       SIDEBAR SECTIONS & CHAT SESSION MANAGEMENT
+    ========================================================================= */
+    function openSidebarSection(section) {
+      appState.sidebarTab = section;
+      const tabs = ['chats', 'crows', 'images', 'library'];
+      tabs.forEach(tab => {
+        const btn = document.getElementById(`navBtn${tab.charAt(0).toUpperCase() + tab.slice(1)}`);
+        if (!btn) return;
+        if (tab === section) {
+          btn.className = 'w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium bg-blue-500/15 text-blue-600 dark:text-blue-400 transition-colors';
+        } else {
+          btn.className = 'w-full flex items-center gap-3 px-3.5 py-2 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover transition-colors';
+        }
+      });
+      renderSidebarMiddle();
+    }
+
+    function renderSidebarMiddle() {
+      const container = document.getElementById('sidebarMiddleContent');
+      if (!container) return;
+
+      if (appState.sidebarTab === 'crows') {
+        container.innerHTML = `
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Custom Crows</div>
+          <div class="space-y-2">
+            ${CUSTOM_CROW_MODES.map((crow, idx) => {
+              const isLocked = CROW_MODELS[crow.model]?.premium && !appState.isPremium;
+              return `
+                <button onclick="launchCustomCrow(${idx})" class="w-full text-left p-3 rounded-2xl bg-gemini-lightBg/70 dark:bg-gemini-darkBg/60 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover border border-gemini-lightBorder dark:border-gemini-darkBorder transition-all ${isLocked ? 'opacity-60' : ''}">
+                  <div class="flex items-center justify-between mb-1">
+                    <span class="text-xs font-semibold flex items-center gap-1.5">
+                      <span>${escapeHtml(crow.title)}</span>
+                      ${isLocked ? '<i data-lucide="lock" class="w-3 h-3 text-amber-500"></i>' : ''}
+                    </span>
+                    <span class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-500">${escapeHtml(crow.desc)}</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">${escapeHtml(crow.starter)}</p>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      if (appState.sidebarTab === 'images') {
+        container.innerHTML = `
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Crow Avatar & Media</div>
+          <div class="p-3 rounded-2xl bg-gemini-lightBg/70 dark:bg-gemini-darkBg/60 border border-gemini-lightBorder dark:border-gemini-darkBorder space-y-3">
+            <div class="w-20 h-20 mx-auto rounded-full overflow-hidden border border-gemini-lightBorder dark:border-gemini-darkBorder crow-avatar-slot">
+              ${getCrowAvatarHTML()}
+            </div>
+            <button onclick="document.getElementById('crowAvatarUploadInput').click()" class="w-full py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors">
+              Upload Custom Crow
+            </button>
+            ${appState.customAvatar ? `
+              <button onclick="resetCrowAvatar()" class="w-full py-1.5 rounded-full bg-gemini-lightHover dark:bg-gemini-darkHover text-xs font-medium transition-colors">
+                Reset Default Crow
+              </button>
+            ` : ''}
+          </div>
+        `;
+        return;
+      }
+
+      if (appState.sidebarTab === 'library') {
+        const allUserPrompts = appState.chats.flatMap(c =>
+          (c.messages || []).filter(m => m.role === 'user').map(m => ({ chatId: c.id, text: m.text }))
+        ).slice(0, 12);
+
+        container.innerHTML = `
+          <div class="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Saved Prompts & Threads</div>
+          ${allUserPrompts.length === 0 ? `
+            <p class="px-2 text-xs text-slate-500 dark:text-slate-400">Your prompt history and code snippets will appear here.</p>
+          ` : `
+            <div class="space-y-1.5">
+              ${allUserPrompts.map(item => `
+                <button onclick="switchChat('${item.chatId}')" class="w-full text-left px-3 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover truncate">
+                  ${escapeHtml(item.text)}
+                </button>
+              `).join('')}
+            </div>
+          `}
+        `;
+        return;
+      }
+
+      // Default: 'chats' tab with Pinned & Recent threads
+      const pinned = appState.chats.filter(c => c.pinned);
+      const recent = appState.chats.filter(c => !c.pinned);
+
+      const renderChatItem = (chat) => {
+        const isActive = chat.id === appState.activeChatId;
+        return `
+          <div onclick="switchChat('${chat.id}')" class="group flex items-center justify-between gap-2 px-3 py-2 rounded-full text-xs cursor-pointer transition-colors ${isActive ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-medium' : 'text-slate-700 dark:text-slate-300 hover:bg-gemini-lightHover dark:hover:bg-gemini-darkHover'}">
+            <span class="truncate flex-1">${escapeHtml(chat.title || 'New chat')}</span>
+            <div class="hidden group-hover:flex items-center gap-1 shrink-0">
+              <button onclick="togglePinChat('${chat.id}', event)" class="p-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10" title="${chat.pinned ? 'Unpin' : 'Pin'}">
+                <i data-lucide="pin" class="w-3 h-3 ${chat.pinned ? 'text-blue-500' : ''}"></i>
+              </button>
+              <button onclick="deleteChat('${chat.id}', event)" class="p-1 rounded-full hover:bg-rose-500/20 hover:text-rose-500" title="Delete">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      };
+
+      let html = '';
+      if (pinned.length > 0) {
+        html += `<div class="px-3 text-[11px] font-semibold text-slate-400 mb-1">Pinned</div>`;
+        html += `<div class="space-y-0.5 mb-3">${pinned.map(renderChatItem).join('')}</div>`;
+      }
+
+      html += `<div class="px-3 text-[11px] font-semibold text-slate-400 mb-1">Recent</div>`;
+      if (recent.length === 0 && pinned.length === 0) {
+        html += `<p class="px-3 text-xs text-slate-500 dark:text-slate-400">No conversations yet.</p>`;
+      } else {
+        html += `<div class="space-y-0.5">${recent.map(renderChatItem).join('')}</div>`;
+      }
+
+      container.innerHTML = html;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function createNewChat(switchToNew = true) {
+      const existingEmpty = appState.chats.find(c => !c.messages || c.messages.length === 0);
+      if (existingEmpty) {
+        if (switchToNew) {
+          appState.activeChatId = existingEmpty.id;
+          openSidebarSection('chats');
+          renderChatStream();
+        }
+        return existingEmpty;
+      }
+
+      const newChat = {
+        id: 'chat_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title: 'New chat',
+        pinned: false,
+        createdAt: Date.now(),
+        messages: []
+      };
+
+      appState.chats.unshift(newChat);
+      if (switchToNew) {
+        appState.activeChatId = newChat.id;
+      }
+      persistChats();
+      renderSidebarMiddle();
+      renderChatStream();
+      return newChat;
+    }
+
+    function switchChat(chatId) {
+      appState.activeChatId = chatId;
+      openSidebarSection('chats');
+      renderChatStream();
+      if (window.innerWidth < 768) {
+        document.getElementById('leftSidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebarBackdrop').classList.add('hidden');
+      }
+    }
+
+    function togglePinChat(chatId, event) {
+      if (event) event.stopPropagation();
+      const chat = appState.chats.find(c => c.id === chatId);
+      if (!chat) return;
+      chat.pinned = !chat.pinned;
+      persistChats();
+      renderSidebarMiddle();
+    }
+
+    function deleteChat(chatId, event) {
+      if (event) event.stopPropagation();
+      appState.chats = appState.chats.filter(c => c.id !== chatId);
+      if (appState.activeChatId === chatId) {
+        if (appState.chats.length > 0) {
+          appState.activeChatId = appState.chats[0].id;
+        } else {
+          createNewChat(true);
+          return;
+        }
+      }
+      persistChats();
+      renderSidebarMiddle();
+      renderChatStream();
+    }
+
+    function getCurrentChat() {
+      let chat = appState.chats.find(c => c.id === appState.activeChatId);
+      if (!chat) {
+        chat = createNewChat(true);
+      }
+      return chat;
+    }
+
+    function launchCustomCrow(idx) {
+      const crow = CUSTOM_CROW_MODES[idx];
+      if (!crow) return;
+      if (CROW_MODELS[crow.model]?.premium && !appState.isPremium) {
+        openPremiumModal(crow.model);
+        return;
+      }
+      selectModel(crow.model);
+      createNewChat(true);
+      sendQuickPrompt(crow.starter);
+    }
+
+    function sendQuickPrompt(text) {
+      const input = document.getElementById('promptInput');
+      if (input) input.value = text;
+      handleSendPrompt(text, false);
+    }
+
+    /* =========================================================================
+       CHAT STREAM RENDERING & MARKDOWN FORMATTER
+    ========================================================================= */
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function copyCodeBlock(btn) {
+      const pre = btn.closest('.code-block-wrapper')?.querySelector('pre');
+      if (!pre) return;
+      const text = pre.innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+      } catch (_) {}
+      textarea.remove();
+    }
+
+    function formatMarkdown(rawText) {
+      const codeBlocks = [];
+      const fenceRegex = new RegExp('\\x60\\x60\\x60(\\w*)\\n([\\s\\S]*?)\\x60\\x60\\x60', 'g');
+      let text = String(rawText || '').replace(fenceRegex, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const safeLang = escapeHtml(lang || 'code');
+        const safeCode = escapeHtml(code.replace(/\n$/, ''));
+        codeBlocks.push(`
+          <div class="code-block-wrapper my-3 rounded-2xl overflow-hidden border border-gemini-lightBorder dark:border-gemini-darkBorder bg-slate-950 text-slate-100">
+            <div class="flex items-center justify-between px-3.5 py-1.5 bg-slate-900 border-b border-slate-800 text-[11px] font-mono text-slate-400">
+              <span>${safeLang}</span>
+              <button onclick="copyCodeBlock(this)" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-200 transition-colors">Copy</button>
+            </div>
+            <pre><code>${safeCode}</code></pre>
+          </div>
+        `);
+        return `__CODE_BLOCK_${idx}__`;
+      });
+
+      text = escapeHtml(text);
+
+      // Inline code
+      const inlineCodeRegex = new RegExp('\\x60([^\\x60]+)\\x60', 'g');
+      text = text.replace(inlineCodeRegex, '<code>$1</code>');
+
+      // Bold & italic
+      text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+      // Paragraphs & line breaks
+      const paragraphs = text.split(/\n{2,}/).map(block => {
+        const trimmed = block.trim();
+        if (!trimmed) return '';
+        if (trimmed.startsWith('__CODE_BLOCK_')) return trimmed;
+        const lines = trimmed.split('\n');
+        if (lines.every(l => /^[-*]\s+/.test(l.trim()))) {
+          const items = lines.map(l => `<li>${l.trim().replace(/^[-*]\s+/, '')}</li>`).join('');
+          return `<ul>${items}</ul>`;
+        }
+        return `<p>${trimmed.replace(/\n/g, '<br />')}</p>`;
+      }).join('');
+
+      return paragraphs.replace(/__CODE_BLOCK_(\d+)__/g, (_, i) => codeBlocks[Number(i)] || '');
+    }
+
+    function renderChatStream() {
+      const welcomeEl = document.getElementById('welcomeState');
+      const streamEl = document.getElementById('activeChatStream');
+      const scrollArea = document.getElementById('chatScrollArea');
+      if (!welcomeEl || !streamEl) return;
+
+      const chat = getCurrentChat();
+      const messages = chat.messages || [];
+
+      if (messages.length === 0 && !appState.isLoading) {
+        welcomeEl.classList.remove('hidden');
+        streamEl.classList.add('hidden');
+        streamEl.innerHTML = '';
+        return;
+      }
+
+      welcomeEl.classList.add('hidden');
+      streamEl.classList.remove('hidden');
+
+      let html = messages.map(msg => {
+        if (msg.role === 'user') {
+          return `
+            <div class="flex justify-end">
+              <div class="max-w-[82%] rounded-3xl rounded-br-md px-4 py-3 bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-sm md:text-[15px] leading-relaxed shadow-sm">
+                ${msg.attachmentName ? `
+                  <div class="inline-flex items-center gap-1.5 px-2.5 py-1 mb-2 rounded-full bg-blue-500/15 text-blue-500 text-xs font-medium">
+                    <i data-lucide="paperclip" class="w-3 h-3"></i>
+                    <span>${escapeHtml(msg.attachmentName)}</span>
+                  </div>
+                ` : ''}
+                <div class="whitespace-pre-wrap">${escapeHtml(msg.text)}</div>
+              </div>
+            </div>
+          `;
+        }
+
+        const modelName = msg.modelName || CROW_MODELS[appState.activeModel].name;
+        const thoughtBlock = msg.thought ? `
+          <details class="thought-box mb-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/25 overflow-hidden">
+            <summary class="flex items-center justify-between px-3.5 py-2 cursor-pointer text-xs font-medium text-purple-600 dark:text-purple-300 select-none">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="brain" class="w-3.5 h-3.5"></i>
+                <span>Thinking Process</span>
+              </span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 thought-chevron transition-transform"></i>
+            </summary>
+            <div class="px-3.5 pb-3 pt-1 text-xs text-slate-600 dark:text-slate-300 border-t border-purple-500/15 whitespace-pre-wrap leading-relaxed font-mono">${escapeHtml(msg.thought)}</div>
+          </details>
+        ` : '';
+
+        return `
+          <div class="flex items-start gap-3.5">
+            <div class="w-8 h-8 rounded-full overflow-hidden border border-gemini-lightBorder dark:border-gemini-darkBorder bg-gemini-lightCard dark:bg-gemini-darkCard shrink-0 mt-0.5">
+              ${getCrowAvatarHTML()}
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold">CrowTube</span>
+                <span class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-slate-500 dark:text-slate-400">
+                  ${escapeHtml(modelName)}
+                </span>
+                ${msg.thought ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-500">Thinking</span>` : ''}
+              </div>
+              ${thoughtBlock}
+              <div class="prose-msg text-sm md:text-[15px]">
+                ${formatMarkdown(msg.text)}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (appState.isLoading) {
+        const activeModelName = CROW_MODELS[appState.activeModel].name;
+        html += `
+          <div class="flex items-start gap-3.5">
+            <div class="w-8 h-8 rounded-full overflow-hidden border border-gemini-lightBorder dark:border-gemini-darkBorder bg-gemini-lightCard dark:bg-gemini-darkCard shrink-0 mt-0.5">
+              ${getCrowAvatarHTML()}
+            </div>
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[11px] px-2 py-0.5 rounded-full bg-gemini-lightCard dark:bg-gemini-darkCard border border-gemini-lightBorder dark:border-gemini-darkBorder text-slate-500 dark:text-slate-400">
+                  ${escapeHtml(activeModelName)}
+                </span>
+                ${appState.thinkingMode ? `<span class="text-[11px] text-purple-400 animate-pulse flex items-center gap-1"><i data-lucide="brain" class="w-3 h-3"></i> Thinking...</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-gemini-lightCard dark:bg-gemini-darkCard w-fit">
+                <span class="w-2 h-2 rounded-full bg-blue-500 typing-dot"></span>
+                <span class="w-2 h-2 rounded-full bg-purple-500 typing-dot"></span>
+                <span class="w-2 h-2 rounded-full bg-rose-500 typing-dot"></span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      streamEl.innerHTML = html;
+      if (window.lucide) lucide.createIcons();
+      if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
+    }
+
+    /* =========================================================================
+       MESSAGE SUBMISSION & GEMINI API INTEGRATION
+    ========================================================================= */
+    async function handleSendPrompt(overrideText = null, fromVoice = false) {
+      if (appState.isLoading) return;
+      const input = document.getElementById('promptInput');
+      const rawText = overrideText !== null ? overrideText : (input ? input.value : '');
+      const promptText = rawText.trim();
+      if (!promptText && !appState.attachment) return;
+
+      const chat = getCurrentChat();
+      const modelCfg = CROW_MODELS[appState.activeModel] || CROW_MODELS.pigeon;
+      const currentAttachment = appState.attachment;
+      const currentTool = appState.specialTool;
+      const useThinking = appState.thinkingMode;
+
+      if (input && overrideText === null) {
+        input.value = '';
+        input.style.height = 'auto';
+      }
+      appState.attachment = null;
+      appState.specialTool = null;
+      renderPromptBadges();
+
+      if (chat.messages.length === 0) {
+        chat.title = (promptText || currentAttachment?.name || 'New chat').slice(0, 42);
+      }
+
+      chat.messages.push({
+        role: 'user',
+        text: promptText || `Analyzed attachment: ${currentAttachment.name}`,
+        attachmentName: currentAttachment ? currentAttachment.name : null,
+        timestamp: Date.now()
+      });
+
+      appState.isLoading = true;
+      persistChats();
+      renderSidebarMiddle();
+      renderChatStream();
+
+      if (fromVoice) {
+        updateLiveVoiceVisuals('thinking');
+      }
+
+      try {
+        const result = await fetchGeminiReply(chat, modelCfg, promptText, currentAttachment, currentTool, useThinking);
+        chat.messages.push({
+          role: 'assistant',
+          text: result.answer,
+          thought: result.thought || null,
+          modelName: modelCfg.name,
+          timestamp: Date.now()
+        });
+
+        if (fromVoice && appState.voiceModalOpen) {
+          document.getElementById('liveVoiceCaptionText').textContent = result.answer;
+          speakTextWithCrowVoice(result.answer);
+        }
+      } catch (err) {
+        const errMsg = `I encountered a connection issue while running ${modelCfg.name}. Please try again.`;
+        chat.messages.push({
+          role: 'assistant',
+          text: errMsg,
+          modelName: modelCfg.name,
+          timestamp: Date.now()
+        });
+        if (fromVoice && appState.voiceModalOpen) {
+          updateLiveVoiceVisuals('idle');
+        }
+      } finally {
+        appState.isLoading = false;
+        persistChats();
+        renderChatStream();
+      }
+    }
+
+    function extractThinkingSections(rawText, useThinking, modelCfg, promptText) {
+      const match = String(rawText || '').match(/<thinking>([\s\S]*?)<\/thinking>\s*([\s\S]*)/i);
+      if (match) {
+        return {
+          thought: match[1].trim(),
+          answer: match[2].trim()
+        };
+      }
+      if (useThinking) {
+        return {
+          thought: `1. Parsed request for ${modelCfg.name}: "${(promptText || 'Attachment').slice(0, 80)}"\n2. Evaluated constraints, edge cases, and output structure.\n3. Synthesized verified response.`,
+          answer: String(rawText || '').trim()
+        };
+      }
+      return {
+        thought: null,
+        answer: String(rawText || '').trim()
+      };
+    }
+
+    async function fetchGeminiReply(chat, modelCfg, promptText, attachment, toolMode, useThinking) {
+      let augmentedPrompt = promptText;
+      if (toolMode === 'research') {
+        augmentedPrompt = `[Deep Research Mode] Provide a thorough, multi-section research breakdown for:\n${promptText}`;
+      } else if (toolMode === 'canvas') {
+        augmentedPrompt = `[Canvas Mode] Provide a complete, self-contained, well-structured artifact or code implementation for:\n${promptText}`;
+      } else if (toolMode === 'image') {
+        augmentedPrompt = `[Visual Concept Mode] Describe and design a vivid visual concept in detail for:\n${promptText}`;
+      }
+
+      if (attachment && attachment.type === 'text') {
+        augmentedPrompt += `\n\n--- Attached File (${attachment.name}) ---\n${attachment.textContent}`;
+      }
+
+      // If no runtime API key is present, return a responsive local simulation tailored to the selected numeric tier
+      if (!apiKey) {
+        await new Promise(r => setTimeout(r, useThinking ? 700 : 420));
+        return buildLocalTierResponse(modelCfg, promptText, attachment, useThinking);
+      }
+
+      const historyContents = chat.messages.slice(-8, -1).map(m => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: m.text }]
+      }));
+
+      const currentParts = [{ text: augmentedPrompt || 'Analyze the attached file.' }];
+      if (attachment && attachment.type === 'image' && attachment.dataUrl) {
+        const base64Data = attachment.dataUrl.split(',')[1];
+        if (base64Data) {
+          currentParts.push({
+            inlineData: {
+              mimeType: attachment.mimeType || 'image/png',
+              data: base64Data
+            }
+          });
+        }
+      }
+
+      const systemText = useThinking
+        ? `${modelCfg.systemPrompt} Before giving your final answer, write your step-by-step reasoning inside <thinking>...</thinking> tags, followed by your final response.`
+        : modelCfg.systemPrompt;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelCfg.geminiModel}:generateContent?key=${apiKey}`;
+      const payload = {
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents: [...historyContents, { role: 'user', parts: currentParts }]
+      };
+
+      const delays = [800, 1600, 3200];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('');
+          if (text) return extractThinkingSections(text, useThinking, modelCfg, promptText);
+          throw new Error('Empty response');
+        } catch (err) {
+          if (attempt === delays.length) {
+            return buildLocalTierResponse(modelCfg, promptText, attachment, useThinking);
+          }
+          await new Promise(r => setTimeout(r, delays[attempt]));
+        }
+      }
+    }
+
+    function buildLocalTierResponse(modelCfg, promptText, attachment, useThinking) {
+      const q = (promptText || '').toLowerCase();
+      let answer = '';
+
+      if (q.includes('flock') || q.includes('pigeon') || q.includes('raven') || q.includes('crowbot')) {
+        answer = `**CrowTube Model Lineup (${modelCfg.name} active):**\n\n- **Flock 1.0** — Tier 1.0 (Free)\n- **Pigeon 1.5** — Tier 1.5 (Free)\n- **Raven 2.0** — Tier 2.0 (Premium)\n- **CrowBot 2.3** — Tier 2.3 (Premium)`;
+      } else if (q.includes('binary search') || q.includes('python')) {
+        answer = `Here is a clean Python implementation from **${modelCfg.name}**:\n\n\`\`\`python\ndef binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n    while left <= right:\n        mid = left + (right - left) // 2\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n    return -1\n\nif __name__ == "__main__":\n    nums = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]\n    print("Index of 23:", binary_search(nums, 23))\n\`\`\``;
+      } else if (q.includes('verse') || q.includes('rap') || q.includes('bar')) {
+        answer = `Midnight silhouette perched high on the steel,\nNeon rain falling down on the concrete wheel,\nSharp eyes scanning every signal in the night,\nCrowTube locked in, every syllable tight.`;
+      } else {
+        const attachNote = attachment ? ` (with attachment **${attachment.name}**)` : '';
+        answer = `**[${modelCfg.name}]** Ready on your request${attachNote}:\n\n${promptText || 'Attachment received.'}\n\nSwitch models anytime from the bottom prompt bar (**Flock 1.0**, **Pigeon 1.5**, **Raven 2.0**, **CrowBot 2.3**) or open **Live Voice Mode** to talk directly.`;
+      }
+
+      const thought = useThinking
+        ? `1. Goal Analysis (${modelCfg.name}): Identified intent for "${(promptText || 'attachment').slice(0, 72)}".\n2. Structuring: Selected clean formatting and verified key details.\n3. Final Check: Confirmed response aligns with ${modelCfg.name}.`
+        : null;
+
+      return { thought, answer };
+    }
+
+    /* =========================================================================
+       VOICE ENGINE (MEDIUM-DEEP MALE / RHYTHMIC CADENCE + SPEECH RECOGNITION)
+    ========================================================================= */
+    function initVoiceEngine() {
+      const populateVoices = () => {
+        const allVoices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+        appState.voices = allVoices;
+        const select = document.getElementById('voiceSelectDropdown');
+        if (!select) return;
+
+        const maleKeywords = ['daniel', 'alex', 'arthur', 'aaron', 'guy', 'christopher', 'david', 'mark', 'james', 'male', 'matthew', 'ryan', 'eric'];
+        const sorted = [...allVoices].sort((a, b) => {
+          const aEn = a.lang.toLowerCase().startsWith('en') ? 0 : 1;
+          const bEn = b.lang.toLowerCase().startsWith('en') ? 0 : 1;
+          if (aEn !== bEn) return aEn - bEn;
+          const aMale = maleKeywords.some(k => a.name.toLowerCase().includes(k)) ? 0 : 1;
+          const bMale = maleKeywords.some(k => b.name.toLowerCase().includes(k)) ? 0 : 1;
+          return aMale - bMale;
+        });
+
+        select.innerHTML = sorted.map(v =>
+          `<option value="${escapeHtml(v.voiceURI)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`
+        ).join('');
+
+        if (appState.selectedVoiceURI && sorted.some(v => v.voiceURI === appState.selectedVoiceURI)) {
+          select.value = appState.selectedVoiceURI;
+        } else if (sorted.length > 0) {
+          appState.selectedVoiceURI = sorted[0].voiceURI;
+          select.value = appState.selectedVoiceURI;
+        }
+      };
+
+      populateVoices();
+      if (window.speechSynthesis && 'onvoiceschanged' in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = populateVoices;
+      }
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRec) {
+        const rec = new SpeechRec();
+        rec.lang = 'en-US';
+        rec.interimResults = true;
+        rec.continuous = false;
+
+        rec.onresult = (event) => {
+          let transcript = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+          }
+          if (appState.voiceModalOpen) {
+            document.getElementById('liveVoiceCaptionText').textContent = `"${transcript}"`;
+            if (event.results[event.results.length - 1].isFinal && transcript.trim()) {
+              handleSendPrompt(transcript.trim(), true);
+            }
+          } else {
+            const input = document.getElementById('promptInput');
+            if (input) input.value = transcript;
+          }
+        };
+
+        rec.onend = () => {
+          appState.isListening = false;
+          if (appState.voiceModalOpen && !appState.isLoading) {
+            updateLiveVoiceVisuals('idle');
+          }
+        };
+
+        rec.onerror = () => {
+          appState.isListening = false;
+          if (appState.voiceModalOpen) {
+            updateLiveVoiceVisuals('idle');
+          }
+        };
+
+        appState.recognition = rec;
+      }
+    }
+
+    function saveVoiceSettings() {
+      try {
+        localStorage.setItem(STORAGE.VOICE, JSON.stringify({
+          pitch: appState.pitch,
+          rate: appState.rate,
+          voiceURI: appState.selectedVoiceURI
+        }));
+      } catch (_) {}
+    }
+
+    function resetVoiceSettings() {
+      appState.pitch = 0.80;
+      appState.rate = 1.16;
+      const pitchInput = document.getElementById('voicePitchInput');
+      const rateInput = document.getElementById('voiceRateInput');
+      if (pitchInput) pitchInput.value = 0.80;
+      if (rateInput) rateInput.value = 1.16;
+      document.getElementById('pitchValueLabel').textContent = '0.80';
+      document.getElementById('rateValueLabel').textContent = '1.16';
+      saveVoiceSettings();
+      showToast('Voice reset to medium-deep cadence');
+    }
+
+    function playVoiceTestLine() {
+      const modelName = CROW_MODELS[appState.activeModel].name;
+      speakTextWithCrowVoice(`CrowTube online. Running ${modelName} with a medium-deep rhythmic cadence.`);
+    }
+
+    function speakTextWithCrowVoice(rawText) {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      const cleanText = String(rawText || '').replace(/```[\s\S]*?```/g, 'Code block generated.').replace(/[*#`_]/g, '');
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      const chosenVoice = appState.voices.find(v => v.voiceURI === appState.selectedVoiceURI);
+      if (chosenVoice) utterance.voice = chosenVoice;
+      utterance.pitch = appState.pitch;
+      utterance.rate = appState.rate;
+
+      utterance.onstart = () => updateLiveVoiceVisuals('speaking');
+      utterance.onend = () => updateLiveVoiceVisuals(appState.isListening ? 'listening' : 'idle');
+      utterance.onerror = () => updateLiveVoiceVisuals('idle');
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function startDictationToInput() {
+      if (!appState.recognition) {
+        showToast('Speech recognition unavailable in this browser');
+        return;
+      }
+      try {
+        appState.recognition.start();
+        showToast('Listening...');
+      } catch (_) {}
+    }
+
+    function openLiveVoiceModal() {
+      appState.voiceModalOpen = true;
+      updateModelLabels();
+      document.getElementById('liveVoiceOverlay').classList.remove('hidden');
+      updateLiveVoiceVisuals('idle');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeLiveVoiceModal() {
+      appState.voiceModalOpen = false;
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (appState.recognition && appState.isListening) {
+        try { appState.recognition.stop(); } catch (_) {}
+      }
+      appState.isListening = false;
+      document.getElementById('liveVoiceOverlay').classList.add('hidden');
+    }
+
+    function toggleVoiceModalListening() {
+      if (!appState.recognition) {
+        showToast('Microphone recognition unavailable — use the text bar below');
+        return;
+      }
+      if (appState.isListening) {
+        try { appState.recognition.stop(); } catch (_) {}
+        appState.isListening = false;
+        updateLiveVoiceVisuals('idle');
+      } else {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        try {
+          appState.recognition.start();
+          appState.isListening = true;
+          updateLiveVoiceVisuals('listening');
+        } catch (_) {}
+      }
+    }
+
+    function updateLiveVoiceVisuals(state) {
+      const orb = document.getElementById('liveVoiceOrb');
+      const wave = document.getElementById('liveWaveformContainer');
+      const statusText = document.getElementById('liveVoiceStatusText');
+      const micLabel = document.getElementById('liveMicLabel');
+      const micBtn = document.getElementById('liveMicToggleBtn');
+      const modelName = CROW_MODELS[appState.activeModel].name;
+
+      if (!orb || !wave || !statusText) return;
+
+      orb.classList.toggle('voice-orb-pulsing', state === 'speaking' || state === 'listening');
+      wave.classList.toggle('wave-active', state === 'speaking' || state === 'listening');
+
+      if (state === 'listening') {
+        statusText.textContent = `Listening... Speak now to ${modelName}`;
+        if (micLabel) micLabel.textContent = 'Stop Listening';
+        if (micBtn) micBtn.className = 'flex items-center gap-2 px-6 py-3 rounded-full bg-rose-600 hover:bg-rose-500 font-semibold text-sm shadow-lg transition-all';
+      } else if (state === 'thinking') {
+        statusText.textContent = `${modelName} is thinking...`;
+      } else if (state === 'speaking') {
+        statusText.textContent = `${modelName} is speaking...`;
+      } else {
+        statusText.textContent = `Ready — Tap Mic or type below to speak with ${modelName}`;
+        if (micLabel) micLabel.textContent = 'Start Listening';
+        if (micBtn) micBtn.className = 'flex items-center gap-2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 font-semibold text-sm shadow-lg transition-all';
+      }
+    }
+
+    /* =========================================================================
+       SETTINGS & CONNECTED APPS MODAL
+    ========================================================================= */
+    function openInfoModal(type) {
+      const backdrop = document.getElementById('infoModalBackdrop');
+      const title = document.getElementById('infoModalTitle');
+      const body = document.getElementById('infoModalBody');
+      if (!backdrop || !title || !body) return;
+
+      if (type === 'apps') {
+        title.textContent = 'Connected Apps';
+        const googleConnected = Boolean(appState.googleUser);
+        body.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between p-3 rounded-2xl bg-gemini-lightBg dark:bg-gemini-darkBg border border-gemini-lightBorder dark:border-gemini-darkBorder">
+              <div class="flex items-center gap-2">
+                ${getGoogleIconSVG('w-4 h-4')}
+                <div>
+                  <div class="font-medium">Google Account</div>
+                  <div class="text-[11px] text-slate-500">${googleConnected ? escapeHtml(appState.googleUser.email) : 'Not connected'}</div>
+                </div>
+              </div>
+              ${googleConnected
+                ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">Connected</span>'
+                : '<button onclick="closeInfoModal(); openGoogleLoginModal();" class="text-[11px] px-2.5 py-1 rounded-full bg-blue-600 text-white font-medium">Connect</button>'
+              }
+            </div>
+            <div class="flex items-center justify-between p-3 rounded-2xl bg-gemini-lightBg dark:bg-gemini-darkBg border border-gemini-lightBorder dark:border-gemini-darkBorder">
+              <span class="font-medium">CrowTube Drive & Files</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">Active</span>
+            </div>
+            <div class="flex items-center justify-between p-3 rounded-2xl bg-gemini-lightBg dark:bg-gemini-darkBg border border-gemini-lightBorder dark:border-gemini-darkBorder">
+              <span class="font-medium">CrowTube Live Voice</span>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">Active</span>
+            </div>
+          </div>
+        `;
+      } else {
+        title.textContent = 'Settings';
+        body.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <span>Google Account</span>
+              ${appState.googleUser
+                ? `<span class="font-medium text-blue-500 truncate max-w-[180px]">${escapeHtml(appState.googleUser.email)}</span>`
+                : `<button onclick="closeInfoModal(); openGoogleLoginModal();" class="font-medium text-blue-500 hover:underline">Sign in with Google</button>`
+              }
+            </div>
+            <div class="flex items-center justify-between">
+              <span>Membership Plan</span>
+              <button onclick="closeInfoModal(); openPremiumModal();" class="font-medium text-emerald-500 hover:underline">${appState.isPremium ? 'Premium (Manage)' : 'Free (Upgrade)'}</button>
+            </div>
+            <div class="flex items-center justify-between">
+              <span>Active Model</span>
+              <span class="font-mono text-blue-500">${escapeHtml(CROW_MODELS[appState.activeModel].name)}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span>Thinking Mode</span>
+              <button onclick="toggleThinkingMode(); openInfoModal('settings');" class="font-mono text-purple-500 hover:underline">${appState.thinkingMode ? 'On' : 'Off'}</button>
+            </div>
+            <div class="flex items-center justify-between">
+              <span>Voice Pitch / Cadence</span>
+              <span class="font-mono">${appState.pitch.toFixed(2)} / ${appState.rate.toFixed(2)}</span>
+            </div>
+            <div class="pt-2 flex gap-2">
+              <button onclick="document.getElementById('crowAvatarUploadInput').click(); closeInfoModal();" class="flex-1 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-medium">
+                Change Crow Image
+              </button>
+              <button onclick="resetCrowAvatar(); closeInfoModal();" class="flex-1 py-2 rounded-full bg-gemini-lightHover dark:bg-gemini-darkHover font-medium">
+                Reset Avatar
+              </button>
+            </div>
+          </div>
+        `;
+      }
+      backdrop.classList.remove('hidden');
+    }
+
+    function closeInfoModal() {
+      const backdrop = document.getElementById('infoModalBackdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const toast = document.createElement('div');
+      toast.className = 'px-4 py-2 rounded-full bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs font-medium shadow-lg border border-white/10 transition-all duration-300 opacity-0 -translate-y-2';
+      toast.textContent = msg;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', '-translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 2400);
+    }
+
+    function applyTheme(theme) {
+      const isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      const label = document.getElementById('themeModeLabel');
+      if (label) label.textContent = isDark ? 'Dark' : 'Light';
+      try {
+        localStorage.setItem(STORAGE.THEME, theme);
+      } catch (_) {}
+    }
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById('leftSidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (!sidebar) return;
+
+      if (window.innerWidth < 768) {
+        const isClosed = sidebar.classList.contains('-translate-x-full');
+        sidebar.classList.toggle('-translate-x-full', !isClosed);
+        if (backdrop) backdrop.classList.toggle('hidden', !isClosed);
+      } else {
+        sidebar.classList.toggle('sidebar-collapsed');
+      }
+    }
+
+    function setupEventListeners() {
+      // New Chat & Sidebar Controls
+      document.getElementById('newChatBtn')?.addEventListener('click', () => createNewChat(true));
+      document.getElementById('sidebarToggleBtn')?.addEventListener('click', toggleSidebar);
+      document.getElementById('sidebarBackdrop')?.addEventListener('click', () => {
+        document.getElementById('leftSidebar')?.classList.add('-translate-x-full');
+        document.getElementById('sidebarBackdrop')?.classList.add('hidden');
+      });
+
+      // Theme Toggle
+      document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
+        const nextTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        applyTheme(nextTheme);
+      });
+
+      // Custom Crow Avatar Upload
+      document.getElementById('headerUploadCrowBtn')?.addEventListener('click', () => {
+        document.getElementById('crowAvatarUploadInput')?.click();
+      });
+
+      document.getElementById('crowAvatarUploadInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result;
+          appState.customAvatar = dataUrl;
+          try {
+            localStorage.setItem(STORAGE.AVATAR, dataUrl);
+          } catch (_) {
+            showToast('Image applied for this session (file too large for storage)');
+          }
+          renderAllAvatars();
+          renderSidebarMiddle();
+          renderChatStream();
+          showToast('Custom Crow image updated');
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      // Prompt File / Image Attachment
+      document.getElementById('promptAttachmentInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        if (file.type.startsWith('image/')) {
+          reader.onload = () => {
+            appState.attachment = {
+              type: 'image',
+              name: file.name,
+              mimeType: file.type,
+              dataUrl: reader.result
+            };
+            renderPromptBadges();
+          };
+          reader.readAsDataURL(file);
+        } else {
+          reader.onload = () => {
+            appState.attachment = {
+              type: 'text',
+              name: file.name,
+              textContent: String(reader.result || '').slice(0, 15000)
+            };
+            renderPromptBadges();
+          };
+          reader.readAsText(file);
+        }
+        e.target.value = '';
+      });
+
+      // "+" Tools Popup & Model Switcher Popup
+      document.getElementById('plusToolsBtn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleModelPopup(false);
+        togglePlusPopup();
+      });
+
+      document.getElementById('modelSwitcherBtn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePlusPopup(false);
+        toggleModelPopup();
+      });
+
+      document.addEventListener('click', (e) => {
+        const plusPopup = document.getElementById('plusToolsPopup');
+        const modelPopup = document.getElementById('modelSwitcherPopup');
+        const infoBackdrop = document.getElementById('infoModalBackdrop');
+        const premiumBackdrop = document.getElementById('premiumModalBackdrop');
+        const googleLoginBackdrop = document.getElementById('googleLoginModalBackdrop');
+        const googleAuthSlot = document.getElementById('googleAuthHeaderSlot');
+
+        if (plusPopup && !plusPopup.contains(e.target)) {
+          plusPopup.classList.add('hidden');
+        }
+        if (modelPopup && !modelPopup.contains(e.target)) {
+          modelPopup.classList.add('hidden');
+        }
+        if (googleAuthSlot && !googleAuthSlot.contains(e.target)) {
+          toggleGoogleAccountDropdown(false);
+        }
+        if (infoBackdrop && e.target === infoBackdrop) {
+          closeInfoModal();
+        }
+        if (premiumBackdrop && e.target === premiumBackdrop) {
+          closePremiumModal();
+        }
+        if (googleLoginBackdrop && e.target === googleLoginBackdrop) {
+          closeGoogleLoginModal();
+        }
+      });
+
+      // Auto-Resizing Prompt Textarea & Enter-to-Send
+      const promptInput = document.getElementById('promptInput');
+      if (promptInput) {
+        promptInput.addEventListener('input', function () {
+          this.style.height = 'auto';
+          this.style.height = Math.min(this.scrollHeight, 160) + 'px';
+        });
+
+        promptInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleSendPrompt();
+          }
+        });
+      }
+
+      document.getElementById('sendMessageBtn')?.addEventListener('click', () => handleSendPrompt());
+      document.getElementById('micDictationBtn')?.addEventListener('click', startDictationToInput);
+
+      // Live Voice Mode Controls
+      document.getElementById('openLiveVoiceBtn')?.addEventListener('click', openLiveVoiceModal);
+      document.getElementById('closeLiveVoiceBtn')?.addEventListener('click', closeLiveVoiceModal);
+      document.getElementById('toggleVoiceTuningBtn')?.addEventListener('click', () => {
+        document.getElementById('voiceTuningPanel')?.classList.toggle('hidden');
+      });
+
+      document.getElementById('voiceSelectDropdown')?.addEventListener('change', (e) => {
+        appState.selectedVoiceURI = e.target.value;
+        saveVoiceSettings();
+      });
+
+      document.getElementById('voicePitchInput')?.addEventListener('input', (e) => {
+        appState.pitch = parseFloat(e.target.value);
+        document.getElementById('pitchValueLabel').textContent = appState.pitch.toFixed(2);
+        saveVoiceSettings();
+      });
+
+      document.getElementById('voiceRateInput')?.addEventListener('input', (e) => {
+        appState.rate = parseFloat(e.target.value);
+        document.getElementById('rateValueLabel').textContent = appState.rate.toFixed(2);
+        saveVoiceSettings();
+      });
+
+      document.getElementById('liveMicToggleBtn')?.addEventListener('click', toggleVoiceModalListening);
+      document.getElementById('liveStopAudioBtn')?.addEventListener('click', () => {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        updateLiveVoiceVisuals('idle');
+      });
+
+      document.getElementById('voiceFallbackForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('voiceFallbackInput');
+        if (!input || !input.value.trim()) return;
+        const text = input.value.trim();
+        input.value = '';
+        handleSendPrompt(text, true);
+      });
+
+      // Global Escape Shortcut
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (appState.voiceModalOpen) closeLiveVoiceModal();
+          closeInfoModal();
+          closePremiumModal();
+          closeGoogleLoginModal();
+          toggleGoogleAccountDropdown(false);
+          togglePlusPopup(false);
+          toggleModelPopup(false);
+        }
+      });
+    }
+
+    function initApp() {
+      const savedTheme = localStorage.getItem(STORAGE.THEME) || 'dark';
+      applyTheme(savedTheme);
+
+      // Sync saved voice sliders
+      const pitchInput = document.getElementById('voicePitchInput');
+      const rateInput = document.getElementById('voiceRateInput');
+      const pitchLabel = document.getElementById('pitchValueLabel');
+      const rateLabel = document.getElementById('rateValueLabel');
+      if (pitchInput) pitchInput.value = appState.pitch;
+      if (rateInput) rateInput.value = appState.rate;
+      if (pitchLabel) pitchLabel.textContent = appState.pitch.toFixed(2);
+      if (rateLabel) rateLabel.textContent = appState.rate.toFixed(2);
+
+      renderAllAvatars();
+      renderGoogleAuthHeader();
+      updatePremiumUI();
+      updateThinkingUI();
+      updateModelLabels();
+      renderModelSwitcherDropdown();
+
+      if (appState.chats.length === 0) {
+        createNewChat(true);
+      } else {
+        appState.activeChatId = appState.chats[0].id;
+        renderSidebarMiddle();
+        renderChatStream();
+      }
+
+      initVoiceEngine();
+      setupEventListeners();
+      handleGoogleOAuthRedirectCallback();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
